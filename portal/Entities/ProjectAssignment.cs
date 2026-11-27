@@ -28,6 +28,9 @@ public class ProjectAssignment
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    [Timestamp]
+    public byte[] RowVersion { get; set; } = [];
+
     /// <summary>
     /// Spec Section 4.3 / Week 3 Task 5:
     /// Active on date D means start_date &lt;= D AND (end_date IS NULL OR end_date &gt; D).

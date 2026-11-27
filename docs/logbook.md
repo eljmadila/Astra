@@ -33,6 +33,9 @@
 | **Week 1** | Oct 19 – Oct 23, 2026 | Software Engineering & Security | Foundation, Authentication, RBAC, User Management & Immutable Audit Log | ✅ Completed |
 | **Week 2** | Oct 26 – Oct 30, 2026 | Enterprise Portfolio Engineering | Clients, Projects, Project Roles, Optimistic Concurrency & Query Scoping | ✅ Completed |
 | **Week 3** | Nov 2 – Nov 6, 2026 | Resource & Staffing Systems | Project Team Assignments, Filtered Unique Index, Point-in-Time Roster & Employee Profiles | ✅ Completed |
+| **Week 4** | Nov 9 – Nov 13, 2026 | Governance & Mobility Systems | Atomic Reassignment Workflow, Notification Outbox, Transfer History & Audit Completion | ✅ Completed |
+| **Week 5** | Nov 16 – Nov 20, 2026 | Delivery & Execution Tracking | Milestones, Tasks, Manual vs. Derived Progress Engine, Append-Only Progress Log & My Tasks | ✅ Completed |
+| **Week 6** | Nov 23 – Nov 27, 2026 | Executive Intelligence & Analytics | Role-Aware Dashboard, At-Risk Engine, Staff Workload View & 4 Reports with Excel/PDF Exports | ✅ Completed |
 
 ---
 
@@ -110,4 +113,82 @@ During Week 3, I implemented the Team Assignment and Employee Profiles module (P
 * **NAME OF THE SUPERVISOR:** Paul
 * **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
 * **DATE:** November 6, 2026  
+* **SIGNATURE:** *____________________*
+
+---
+
+# WEEK FOUR: Reassignment Workflow and Audit Log (Pages 15–17)
+
+| DAY | DESCRIPTION OF WORK DONE | NEW SKILLS LEARNT |
+|---|---|---|
+| **Mon.** | Modeled the append-only `Reassignment` entity (`reassignments` table) and `TasksHandlingMode` (`Unassigned` / `Kept`), added a `RowVersion` concurrency token to `project_assignments`, and created EF Core migration `AddReassignments`. Configured SQL `CHECK` constraints (`CK_reassignments_from_or_to` and `CK_reassignments_from_ne_to`), composite index `IX_reassignments_UserId_EffectiveDate`, `DeleteBehavior.Restrict`, and a SQL Server trigger (`TR_Reassignments_PreventModification`) blocking `UPDATE` and `DELETE` on `reassignments`. | Learned how to enforce append-only ledger invariants using composite SQL `CHECK` constraints (`FromProjectId IS NOT NULL OR ToProjectId IS NOT NULL` and `FromProjectId <> ToProjectId`) and database triggers. |
+| **Tue.** | Built `ReassignmentService` (`IReassignmentService`) as the single controlled engine handling all three staffing movements: **Move** (`A -> B`), **Add** (`null -> B`), and **Remove** (`A -> null`). Implemented atomic transaction execution (closing the old assignment, opening the new assignment, inserting the `Reassignment` record, writing the before/after `AuditLog` entry, and staging notifications) with per-employee concurrency locking and `IOpenTaskSource` task handling hooks. | Learned how to coordinate multi-entity ACID transactions in EF Core with fault-injection hooks (`OnStepHook`) and `SemaphoreSlim` per-entity concurrency gates to prevent race conditions during simultaneous moves. |
+| **Wed.** | Implemented server-side reassignment validation and authority rules: requiring a minimum 10-character reason; enforcing that Managers can only move employees out of and into projects they lead (requiring Admin authority to move someone out of another Manager's project); blocking reassignment of a source project's Lead until a new Lead is chosen; enforcing configurable backdating limits (up to 30 days for Managers, unlimited for Admin) while allowing future-dated moves; and building `ReconstructEmployeeTimelineAsync` to rebuild assignment history from the reassignment ledger. | Learned how to implement resource-based cross-project authority enforcement (`fromProject.LeadId == callerId && toProject.LeadId == callerId`) and event-sourced timeline reconstruction from append-only movement logs. |
+| **Thur.** | Built `NotificationService` (`INotificationService`) and `NotificationsController` (`/Notifications`) using the Transactional Outbox pattern (`notifications` and `email_outbox`). Configured in-app and email alerts for the reassigned employee, old project lead, and new project lead, ensuring SMTP failures are caught and recorded in `email_outbox` (`Status = Failed`, `Attempts`, `LastError`) with manual/automatic retry so email failures never roll back a reassignment. Wired the live unread notification badge and dropdown in `_NavbarPartial.cshtml`. | Learned the Transactional Outbox pattern for decoupling external email delivery from database transactions, ensuring high availability and retry resilience when an SMTP server is unreachable. |
+| **Fri.** | Built `ReassignmentsController` and the Guided Reassignment Wizard (`/Reassignments/Wizard`) with live transaction summary, dynamic warnings (lead block, backdating limit, open tasks count, closed-project Admin override), and entry points from the Sidebar, Project Team tab, Employee Profile, and User Management deactivation flow. Activated the Project "Reassignments" tab (`#navs-reassignments`), the Employee Profile mobility timeline, and the Global Reassignment History ledger (`/Reassignments`). Wrote 10 new xUnit tests in `ReassignmentAndAuditTests.cs` (including Atomicity fault-injection tests, Concurrency parallel-move tests, and Timeline Reconstruction tests) and generated `PHASE_4_REPORT.md`. | Learned how to build guided multi-step workflow wizards in ASP.NET Core MVC and write automated atomicity, parallel concurrency, and event-log reconstruction tests in xUnit. |
+
+### TRAINEE'S WEEKLY REPORT — WEEK FOUR (Page 16–17)
+During Week 4, I implemented the core Reassignment Workflow, Transactional Notification Outbox, and Immutable Reassignment History (Phase 4 Milestone). I created the `AddReassignments` migration with SQL `CHECK` constraints ensuring at least one project (`From` or `To`) is present and `From <> To`, alongside the `TR_Reassignments_PreventModification` trigger so reassignment records can never be updated or deleted. I engineered `ReassignmentService` to execute all **Move**, **Add**, and **Remove** operations inside a single atomic transaction that validates authority (Managers may only move out of and into projects they lead; moving from another Manager's project requires Admin), blocks moving a Project Lead, enforces the 30-day Manager backdating limit, handles open tasks via `IOpenTaskSource`, closes/opens `project_assignments`, appends to `reassignments`, writes a structured before/after `AuditLog` entry, and stages notifications. I also implemented `NotificationService` with the dev Email Outbox inspector (`/Notifications?tab=outbox`), the Guided Reassignment Wizard (`/Reassignments/Wizard`), per-project and per-employee reassignment timelines, and the Global Transfer History ledger (`/Reassignments`). All 37 automated xUnit tests—including forced-failure atomicity tests at all 5 steps, parallel concurrency tests, and timeline reconstruction verification—passed with zero errors.
+
+* **DATE:** November 13, 2026  
+* **SIGNATURE:** *Elyamine Madila*
+
+### FOR THE USE BY THE INDUSTRIAL SUPERVISOR ONLY (Page 17)
+* **General comments on the student's progress:**  
+  *____________________*
+* **NAME OF THE SUPERVISOR:** Paul
+* **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
+* **DATE:** November 13, 2026  
+* **SIGNATURE:** *____________________*
+
+---
+
+# WEEK FIVE: Progress Tracking, Milestones and Tasks (Pages 18–20)
+
+| DAY | DESCRIPTION OF WORK DONE | NEW SKILLS LEARNT |
+|---|---|---|
+| **Mon.** | Modeled the `Milestone`, `ProjectTask` (with `[Timestamp] byte[] RowVersion` and `IsFlaggedFromReassignment`), and append-only `ProgressUpdate` entities (`ProgressTrackingEntities.cs`). Created EF Core migration `AddProgressTracking` provisioning `milestones`, `tasks`, and `progress_updates` with composite index `IX_tasks_AssigneeId_Status`, `IX_tasks_ProjectId`, `IX_milestones_ProjectId`, `DeleteBehavior.Restrict`, and SQL trigger `TR_ProgressUpdates_PreventModification` denying `UPDATE` and `DELETE` on `progress_updates`. | Learned how to model hierarchical project execution deliverables (`milestones` and `tasks`) alongside append-only progress timelines and concurrency tokens in EF Core. |
+| **Tue.** | Built `ProgressTrackingService` (`IProgressTrackingService`) implementing Milestone CRUD (create, edit, mark done/not done with `CompletedOn` date, up/down reordering, delete) and the **Derived vs. Manual Progress Calculation Engine** (`CalculateDerivedProgressPercent`: `Done Tasks ÷ Non-Cancelled Tasks`, falling back to `Completed Milestones ÷ Total Milestones` when no tasks exist, and `0%` when neither exist or all tasks are cancelled). | Learned deterministic percentage derivation algorithms with `MidpointRounding.AwayFromZero` and automatic event-driven progress recalculation whenever underlying deliverables change. |
+| **Wed.** | Implemented Task management in `ProgressTrackingService`: creating, editing, and cancelling tasks (`ToDo`, `InProgress`, `Blocked`, `Done`, `Cancelled`), enforcing that task assignees must be active project team members, blocking cross-project task moves, detecting concurrent task edits via `RowVersion` (`TaskConcurrencyConflict.cshtml`), and enforcing strict Employee task scope (Employees can update the status of **only their own assigned tasks**). Completed Week 4's `IOpenTaskSource` hook via `DatabaseOpenTaskSource`. | Learned how to enforce fine-grained field-level authorization (allowing Employees to mutate only `Status` on tasks where `AssigneeId == CurrentUserId` while restricting full task CRUD to the Project Lead and Admin). |
+| **Thur.** | Activated the **Tasks & Milestones** tab (`#navs-tasks`) and **Progress Log** tab (`#navs-progress`) on `Views/Projects/Details.cshtml` with overdue badges, task status/assignee/overdue filtering and sorting, mode switching (`Manual` <-> `Derived`) with explanatory tooltips, append-only progress timeline, and the incomplete tasks/milestones confirmation prompt when marking a project `Completed`. Built `TasksController` and `Views/Tasks/MyTasks.cshtml` (`/MyTasks`) grouping open tasks by due date bucket (*Overdue*, *Due Today*, *Due Within 7 Days*, *Upcoming*) and populated the **Open Project Tasks** section on Employee Profiles. | Learned how to design bucketed personal work queues (`MyTasks.cshtml`) and progressive-enhancement confirmation warnings for incomplete project deliverables. |
+| **Fri.** | Expanded `DbInitializer.cs` to seed milestones, tasks across all statuses (including overdue and blocked items), and progress update logs across both Manual (`PRJ-2026-001`) and Derived (`PRJ-2026-002`) projects. Created `ProgressTrackingAndTasksTests.cs` testing all derived percentage edge cases, milestone/task CRUD, Employee own-task authorization boundaries, completion confirmation warnings, and real-task reassignment hooks (`Unassigned` vs `Kept` and flagged). Generated `PHASE_5_REPORT.md`. | Learned how to write integration tests verifying real database interaction between the Reassignment workflow and open task unassignment/flagging hooks. |
+
+### TRAINEE'S WEEKLY REPORT — WEEK FIVE (Page 19–20)
+During Week 5, I delivered the Progress Tracking, Milestones, and Tasks subsystem (Phase 5 Milestone). I created the `AddProgressTracking` migration provisioning `milestones`, `tasks` (with `RowVersion` concurrency tokens), and `progress_updates` (protected by the `TR_ProgressUpdates_PreventModification` append-only trigger). I built `ProgressTrackingService` to manage milestones (create, edit, complete, reorder, delete), tasks (create, edit, cancel, status updates with active-team-member assignee validation), and dual progress calculation modes (**Manual** with mandatory 3–1000 character notes, and **Derived** automatically computing `Done Tasks ÷ Non-Cancelled Tasks` with milestone fallback). I also completed the Week 4 `DatabaseOpenTaskSource` reassignment hook so open tasks are automatically unassigned or kept and flagged when an employee is reassigned off a project, activated the Project **Tasks & Milestones** and **Progress Log** tabs, populated the Employee Profile **Open Project Tasks** table, and built the **My Tasks** (`/MyTasks`) personal work queue grouped by due date. All 45 automated xUnit tests passed.
+
+* **DATE:** November 20, 2026  
+* **SIGNATURE:** *Elyamine Madila*
+
+### FOR THE USE BY THE INDUSTRIAL SUPERVISOR ONLY (Page 20)
+* **General comments on the student's progress:**  
+  *____________________*
+* **NAME OF THE SUPERVISOR:** Paul
+* **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
+* **DATE:** November 20, 2026  
+* **SIGNATURE:** *____________________*
+
+---
+
+# WEEK SIX: Dashboard, Workload and Reports (Pages 21–23)
+
+| DAY | DESCRIPTION OF WORK DONE | NEW SKILLS LEARNT |
+|---|---|---|
+| **Mon.** | Configured `AstraThresholdOptions` in `appsettings.json` (`AtRiskWindowDays = 14`, `AtRiskMinProgressPercent = 80`, `AtRiskBlockedOrOverdueTaskSharePercent = 30`, `AtRiskOnHoldDays = 14`, `OverAllocationMaxActiveProjects = 4`, `DisplayTimeZone = "Africa/Nairobi"`). Built `ProjectHealthService` (`IProjectHealthService`) as the single centralized domain service evaluating **Overdue** and **At-Risk** project flags and display time zone conversions, and surfaced **At-Risk** badges with plain-language rule tooltips on the Project List and Project Details pages. | Learned how to bind strongly-typed configuration options (`IOptions<AstraThresholdOptions>`) in ASP.NET Core to eliminate magic numbers and centralize multi-factor risk evaluation logic. |
+| **Tue.** | Built the role-aware `DashboardsController` and `Views/Dashboards/Index.cshtml`. For `Admin`, `Manager`, and `Viewer`, delivered the **Portfolio Health Dashboard** featuring clickable status breakdown tiles (each linking to `/Projects?status=...`), an accessible status distribution chart, the At-Risk & Overdue Projects watchlist, Recent Reassignments (last 10), and Recent Progress Updates (last 10). For `Employee`, delivered the **Personal Workspace Dashboard** showing *My Active Projects*, *My Open Tasks*, and *Due Soon & Overdue Tasks*. | Learned how to optimize dashboard aggregation queries using eager-loaded single-pass projections (avoiding N+1 database queries) and build accessible WCAG-compliant visual distribution bars. |
+| **Wed.** | Built `WorkloadController` (`/Workload`, protected by `RequireViewerRole` for Admin, Manager, and Viewer) and `Views/Workload/Index.cshtml`. Implemented the Employee Allocation Matrix displaying each active employee's active project count, project code badges, open/overdue/blocked task counts, visual capacity progress bar, department and over-allocation filters, multi-column sorting, and over-allocation highlighting (`> 4` active projects) with click-through to Employee Profiles. | Learned how to design resource capacity and workload balancing views that aggregate multi-project staffing and task metrics in memory from batched queries. |
+| **Thur.** | Built `ReportService` (`IReportService`), `ReportExportService` (`IReportExportService`), `ReportsController` (`/Reports`), and the 5 Razor views for the **Reports Hub** and 4 filterable reports: (1) **Project Status Report**, (2) **Team Allocation Report**, (3) **Client–Project Report**, and (4) **Reassignment History Report**. Implemented streaming OpenXML Excel (`.xlsx`) and PDF 1.4 (`.pdf`) generation with metadata headers (title, generation timestamp, operator, applied filters), frozen header panes, custom column widths, wrapped text, spreadsheet formula-injection sanitization (`'=`, `'+`, `'-`, `'@`), and `ReportExported` audit logging. | Learned OpenXML SpreadsheetML (`.xlsx`) zip packaging (`xl/worksheets/sheet1.xml`, `xl/styles.xml`, frozen panes), PDF 1.4 stream generation, and mitigating CSV/Excel formula injection attacks. |
+| **Fri.** | Updated `DbInitializer.cs` to demonstrate an over-allocated employee (`Alex Rivera` on 5 active projects) and added LocalDB-to-InMemory automatic fallback in `Program.cs`. Created `DashboardWorkloadAndReportsTests.cs` verifying every At-Risk and Overdue threshold boundary, role-aware dashboard numbers, **Export-Equals-Screen** parity for `.xlsx` and `.pdf` across all 4 reports, 10,500-row streaming performance, formula-injection sanitization, and export audit logging. Generated `PHASE_6_REPORT.md`. | Learned how to parse and assert against generated `.xlsx` OpenXML archives (`XDocument`) and `.pdf` byte streams in xUnit tests to prove that exported numbers equal on-screen figures. |
+
+### TRAINEE'S WEEKLY REPORT — WEEK SIX (Page 22–23)
+During Week 6, I delivered the Executive Dashboard, Staff Workload View, and Reports & Exports Hub (Phase 6 Milestone). I externalized all health and capacity thresholds into `appsettings.json` (`AstraThresholdOptions`) and built `ProjectHealthService` to compute **Overdue** and **At-Risk** project diagnostics consistently across the Project List, Project Details, Dashboard, and Reports. I implemented a role-aware Dashboard (`/Dashboards`) presenting portfolio status tiles, accessible charts, the At-Risk/Overdue watchlist, and the last 10 reassignments and progress updates for management, while presenting a personal project and task workspace for Employees. I built the Workload View (`/Workload`) highlighting staff assigned to more than 4 active projects, and delivered the Reports Hub (`/Reports`) featuring four filterable reports (**Project Status**, **Team Allocation**, **Client–Project**, and **Reassignment History**) with streaming Excel (`.xlsx`) and PDF (`.pdf`) exports, spreadsheet formula-injection protection, and automatic audit logging (`ReportExported`). All 49 automated xUnit tests passed.
+
+* **DATE:** November 27, 2026  
+* **SIGNATURE:** *Elyamine Madila*
+
+### FOR THE USE BY THE INDUSTRIAL SUPERVISOR ONLY (Page 23)
+* **General comments on the student's progress:**  
+  *____________________*
+* **NAME OF THE SUPERVISOR:** Paul
+* **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
+* **DATE:** November 27, 2026  
 * **SIGNATURE:** *____________________*

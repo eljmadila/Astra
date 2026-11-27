@@ -1,0 +1,145 @@
+@{
+  ViewData["Title"] = "Reports & Executive Exports Hub";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div>
+      <h4 class="fw-bold mb-1">
+        <i class="bx bx-file-blank text-primary me-1"></i> Reports &amp; Executive Exports Hub
+      </h4>
+      <p class="text-muted mb-0 small">
+        On-screen analytical reports with real-time filtering, formula-safe Excel (<code>.xlsx</code>) workbooks,
+        and formatted PDF (<code>.pdf</code>) exports. Every export is automatically recorded in the audit log.
+      </p>
+    </div>
+  </div>
+
+  <!-- 1. Project Status Report Card -->
+  <div class="col-md-6 col-12 mb-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+          <div class="avatar avatar-md me-3">
+            <span class="avatar-initial rounded bg-label-primary"><i class="bx bx-briefcase-alt-2 fs-4"></i></span>
+          </div>
+          <div>
+            <h5 class="fw-bold mb-0">1. Project Status &amp; Health Report</h5>
+            <small class="text-muted">Portfolio health, progress %, dates, Overdue &amp; At-Risk diagnostics</small>
+          </div>
+        </div>
+        <p class="small text-secondary mb-3">
+          View and filter all projects by status, priority, client, lead, or risk flag (Overdue / At Risk),
+          with full schedule and delivery progress metrics.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a asp-action="ProjectStatus" class="btn btn-sm btn-primary">
+            <i class="bx bx-show me-1"></i> Open Report
+          </a>
+          <a asp-action="ExportProjectStatus" asp-route-format="excel" class="btn btn-sm btn-outline-success">
+            <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+          </a>
+          <a asp-action="ExportProjectStatus" asp-route-format="pdf" class="btn btn-sm btn-outline-danger">
+            <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Team Allocation Report Card -->
+  <div class="col-md-6 col-12 mb-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+          <div class="avatar avatar-md me-3">
+            <span class="avatar-initial rounded bg-label-info"><i class="bx bx-group fs-4"></i></span>
+          </div>
+          <div>
+            <h5 class="fw-bold mb-0">2. Team Allocation &amp; Roster Report</h5>
+            <small class="text-muted">Project × Employee × Role × Start &amp; End Date intervals</small>
+          </div>
+        </div>
+        <p class="small text-secondary mb-3">
+          Inspect active and historical team memberships across all projects, filterable by project, employee,
+          project role, and date range.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a asp-action="TeamAllocation" class="btn btn-sm btn-primary">
+            <i class="bx bx-show me-1"></i> Open Report
+          </a>
+          <a asp-action="ExportTeamAllocation" asp-route-format="excel" class="btn btn-sm btn-outline-success">
+            <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+          </a>
+          <a asp-action="ExportTeamAllocation" asp-route-format="pdf" class="btn btn-sm btn-outline-danger">
+            <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Client-Project Report Card -->
+  <div class="col-md-6 col-12 mb-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+          <div class="avatar avatar-md me-3">
+            <span class="avatar-initial rounded bg-label-success"><i class="bx bx-buildings fs-4"></i></span>
+          </div>
+          <div>
+            <h5 class="fw-bold mb-0">3. Client–Project Portfolio Report</h5>
+            <small class="text-muted">Stakeholder organizations with their linked projects, statuses &amp; leads</small>
+          </div>
+        </div>
+        <p class="small text-secondary mb-3">
+          Cross-reference every stakeholder client with their active and historical project engagements,
+          assigned project leads, and completion percentages.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a asp-action="ClientProjects" class="btn btn-sm btn-primary">
+            <i class="bx bx-show me-1"></i> Open Report
+          </a>
+          <a asp-action="ExportClientProjects" asp-route-format="excel" class="btn btn-sm btn-outline-success">
+            <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+          </a>
+          <a asp-action="ExportClientProjects" asp-route-format="pdf" class="btn btn-sm btn-outline-danger">
+            <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Reassignment History Report Card -->
+  <div class="col-md-6 col-12 mb-4">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+          <div class="avatar avatar-md me-3">
+            <span class="avatar-initial rounded bg-label-warning"><i class="bx bx-transfer-alt fs-4"></i></span>
+          </div>
+          <div>
+            <h5 class="fw-bold mb-0">4. Reassignment &amp; Mobility History Report</h5>
+            <small class="text-muted">Append-only audit report of all staff moves, additions &amp; removals</small>
+          </div>
+        </div>
+        <p class="small text-secondary mb-3">
+          Exportable governance ledger of every employee move between projects, including effective date,
+          business reason, open task handling, and operator provenance.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <a asp-action="ReassignmentHistory" class="btn btn-sm btn-primary">
+            <i class="bx bx-show me-1"></i> Open Report
+          </a>
+          <a asp-action="ExportReassignmentHistory" asp-route-format="excel" class="btn btn-sm btn-outline-success">
+            <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+          </a>
+          <a asp-action="ExportReassignmentHistory" asp-route-format="pdf" class="btn btn-sm btn-outline-danger">
+            <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

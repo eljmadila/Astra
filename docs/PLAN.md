@@ -157,4 +157,89 @@
 - [x] Seeded active and historical project assignments plus an inactive historical employee in `DbInitializer.cs`.
 - [x] Phase 3 certification report generated (`docs/PHASE_REPORTS/PHASE_3_REPORT.md`).
 
+---
+
+## 5. Week 4 Detailed Task Breakdown (Reassignment Workflow & Audit Log)
+
+### Sub-Phase 4.1: Database & Immutability
+- [x] EF Core migration `AddReassignments` creating append-only `reassignments` table (`Id`, `UserId`, `FromProjectId`, `ToProjectId`, `RoleOnNewProjectId`, `EffectiveDate`, `Reason`, `PerformedById`, `TasksHandling`, `OpenTasksAffectedCount`, `AdminOverrideReason`, `CreatedAt`) and adding `RowVersion` to `project_assignments`.
+- [x] SQL CHECK constraints `CK_reassignments_from_or_to` (`[FromProjectId] IS NOT NULL OR [ToProjectId] IS NOT NULL`) and `CK_reassignments_from_ne_to` (`[FromProjectId] IS NULL OR [ToProjectId] IS NULL OR [FromProjectId] <> [ToProjectId]`).
+- [x] Composite index `IX_reassignments_UserId_EffectiveDate` on `(UserId, EffectiveDate)` and `DeleteBehavior.Restrict` on all foreign keys.
+- [x] Database trigger `TR_Reassignments_PreventModification` denying `UPDATE` and `DELETE` on `reassignments`; zero update/delete paths in application code.
+
+### Sub-Phase 4.2: Atomic Reassignment Service & Validation Engine
+- [x] Implemented `IReassignmentService` and `ReassignmentService` supporting **Move** (`A -> B`), **Add** (`null -> B`), and **Remove** (`A -> null`).
+- [x] Single atomic transaction executing: validation -> closing old assignment -> opening new assignment -> inserting `Reassignment` record -> handling open tasks via `IOpenTaskSource` -> writing structured before/after `AuditLog` entry -> staging notifications.
+- [x] Server-enforced authority: Admin can perform any reassignment; Managers can only move employees out of and into projects they lead.
+- [x] Validation rules: minimum 10-character reason, source != destination, active assignment on source, not already active on destination, effective date >= source start date, 30-day Manager backdating limit (unlimited for Admin), future-dated moves supported, Project Lead protection on source project, and Admin override for Completed/Cancelled/Archived destinations.
+- [x] Updated single-project assignment/removal paths in `TeamAssignmentService` to also write corresponding `Reassignment` ledger records, ensuring `ReconstructEmployeeTimelineAsync` matches `project_assignments` 100%.
+
+### Sub-Phase 4.3: Notifications & Transactional Outbox
+- [x] Implemented `INotificationService` and `NotificationService` staging in-app `Notification` and `EmailOutboxItem` rows inside the business transaction for the employee, old project lead, and new project lead.
+- [x] Resilient post-commit email dispatch catching transport failures (`Status = Failed`, `Attempts`, `LastError`) so email outages never fail or roll back reassignments.
+- [x] Built `NotificationsController` (`/Notifications`) with unread feed, Mark as Read / Mark All as Read, Dev Email Outbox inspector tab, and live unread badge in `_NavbarPartial.cshtml`.
+
+### Sub-Phase 4.4: Guided Reassignment Wizard & History Views
+- [x] Built `ReassignmentsController` (`Index` and `Wizard`) and responsive views (`Views/Reassignments/Index.cshtml` and `Views/Reassignments/Wizard.cshtml`).
+- [x] Guided Wizard displaying employee's current projects, operation selector, destination/role pickers, open tasks handling choice, pre-confirmation warnings, and live transaction summary.
+- [x] Activated Project "Reassignments" tab (`#navs-reassignments`), Employee Profile Reassignment History card, Global Reassignment History ledger, and User Management deactivation resolution link.
+
+### Sub-Phase 4.5: Testing & Quality Exit Gate
+- [x] Added `ReassignmentAndAuditTests.cs` covering all validation rules, Manager vs Admin authority, forced-failure Atomicity tests across all 5 steps, parallel Concurrency tests, Timeline Reconstruction tests, Notification Outbox retry resilience, and XSS encoding.
+- [x] Generated Phase 4 certification report (`docs/PHASE_REPORTS/PHASE_4_REPORT.md`).
+
+---
+
+## 6. Week 5 Detailed Task Breakdown (Progress Tracking, Milestones & Tasks)
+
+### Sub-Phase 5.1: Database & Entities
+- [x] EF Core migration `AddProgressTracking` creating `milestones`, `tasks` (with `[Timestamp] byte[] RowVersion`), and append-only `progress_updates` tables.
+- [x] Indexes `IX_tasks_AssigneeId_Status`, `IX_tasks_ProjectId`, `IX_milestones_ProjectId`, `IX_progress_updates_ProjectId_CreatedAt`, `DeleteBehavior.Restrict`, and SQL trigger `TR_ProgressUpdates_PreventModification`.
+
+### Sub-Phase 5.2: Progress Tracking Engine & Reassignment Task Hook
+- [x] Implemented `IProgressTrackingService` and `ProgressTrackingService`.
+- [x] Derived progress formula (`CalculateDerivedProgressPercent`): `Done Tasks ÷ Non-Cancelled Tasks` (falling back to `Completed Milestones ÷ Total Milestones` when no tasks exist, and `0%` when neither exist or all tasks are cancelled).
+- [x] Automatic derived recalculation and `ProgressUpdate` logging (`IsAutomated = true`) whenever tasks or milestones change.
+- [x] Completed Week 4's `IOpenTaskSource` hook via `DatabaseOpenTaskSource` (unassigning open tasks or keeping them assigned with `IsFlaggedFromReassignment = true`).
+
+### Sub-Phase 5.3: Milestones, Tasks, My Tasks & Progress UI
+- [x] Activated **Tasks & Milestones** tab (`#navs-tasks`) and **Progress Log** tab (`#navs-progress`) on `Views/Projects/Details.cshtml`.
+- [x] Built `TasksController` (`/MyTasks` and `/Tasks/MyTasks`) grouping open tasks by due date (*Overdue*, *Due Today*, *Due Within 7 Days*, *Upcoming*) with instant status updates.
+- [x] Populated the **Open Project Tasks** section on Employee Profiles (`Views/Employees/Details.cshtml`) and added task optimistic concurrency conflict page (`Views/Projects/TaskConcurrencyConflict.cshtml`).
+
+### Sub-Phase 5.4: Testing & Quality Exit Gate
+- [x] Added `ProgressTrackingAndTasksTests.cs` covering all derived percentage edge cases, milestone/task CRUD, employee own-task scope enforcement, incomplete deliverables completion warning, and real-task reassignment hooks.
+- [x] Seeded milestones, tasks across all statuses, and progress updates in `DbInitializer.cs`.
+- [x] Generated Phase 5 certification report (`docs/PHASE_REPORTS/PHASE_5_REPORT.md`).
+
+---
+
+## 7. Week 6 Detailed Task Breakdown (Dashboard, Workload & Reporting)
+
+### Sub-Phase 6.1: Configuration & Centralized Risk Engine
+- [x] Configured `AstraThresholdOptions` in `appsettings.json` (`AtRiskWindowDays = 14`, `AtRiskMinProgressPercent = 80`, `AtRiskBlockedOrOverdueTaskSharePercent = 30`, `AtRiskOnHoldDays = 14`, `OverAllocationMaxActiveProjects = 4`, `DisplayTimeZone = "Africa/Nairobi"`).
+- [x] Implemented `IProjectHealthService` and `ProjectHealthService` evaluating **Overdue** and **At-Risk** rules consistently across the Dashboard, Project Directory, Project Details, and Reports.
+
+### Sub-Phase 6.2: Role-Aware Dashboard & Workload View
+- [x] Implemented `DashboardsController` and `Views/Dashboards/Index.cshtml`:
+  - **Portfolio Dashboard (Admin, Manager, Viewer):** Clickable status tiles linking to pre-filtered `/Projects?status=...`, accessible status distribution chart, At-Risk & Overdue watchlist with rule tooltips, Recent Reassignments (last 10), and Recent Progress Updates (last 10).
+  - **Personal Dashboard (Employee):** My Active Projects, My Open Tasks, and Due Soon / Overdue deliverables.
+- [x] Implemented `WorkloadController` (`/Workload`, `RequireViewerRole`) and `Views/Workload/Index.cshtml` with active project counts, open task counts, capacity bar, department/over-allocated filters, sorting, and click-through to employee profiles.
+
+### Sub-Phase 6.3: Reports Hub & Streaming Excel / PDF Exports
+- [x] Implemented `IReportService`, `ReportService`, `IReportExportService`, `ReportExportService`, and `ReportsController` (`/Reports`, `RequireViewerRole`).
+- [x] Delivered all 4 filterable reports with matching on-screen, Excel (`.xlsx`), and PDF (`.pdf`) exports:
+  1. **Project Status Report** (`/Reports/ProjectStatus`)
+  2. **Team Allocation Report** (`/Reports/TeamAllocation`)
+  3. **Client–Project Report** (`/Reports/ClientProjects`)
+  4. **Reassignment History Report** (`/Reports/ReassignmentHistory`)
+- [x] Included report title, generation timestamp, operator name, applied filters, frozen header row, column widths, wrapped text, formula-injection sanitization (`'=`, `'+`, `'-`, `'@`), 10,000+ row streaming, and automatic `ReportExported` audit logging.
+
+### Sub-Phase 6.4: Testing & Quality Exit Gate
+- [x] Added `DashboardWorkloadAndReportsTests.cs` covering all At-Risk/Overdue boundary conditions, role-aware dashboard accuracy, Export-Equals-Screen verification for `.xlsx` and `.pdf`, 10,500-row streaming performance, formula-injection sanitization, and `ReportExported` audit entries.
+- [x] Generated Phase 6 certification report (`docs/PHASE_REPORTS/PHASE_6_REPORT.md`).
+
+
+
+
 

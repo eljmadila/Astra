@@ -1,31 +1,38 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="favAstraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#06B6D4" />
-      <stop offset="50%" stop-color="#3B82F6" />
-      <stop offset="100%" stop-color="#8B5CF6" />
+    <linearGradient id="astraSovereignBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="50%" stop-color="#090D16" />
+      <stop offset="100%" stop-color="#1E1B4B" />
     </linearGradient>
-    <linearGradient id="favStarGrad" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#E0F2FE" />
-      <stop offset="40%" stop-color="#38BDF8" />
-      <stop offset="100%" stop-color="#2563EB" />
+    <linearGradient id="astraSovereignBorder" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.6" />
+      <stop offset="50%" stop-color="#6366F1" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#A855F7" stop-opacity="0.6" />
+    </linearGradient>
+    <linearGradient id="astraLeftPillar" x1="16" y1="12" x2="32" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+    <linearGradient id="astraRightPillar" x1="32" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8" />
+      <stop offset="50%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#9333EA" />
+    </linearGradient>
+    <linearGradient id="astraOrbitArc" x1="10" y1="42" x2="54" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.18" />
+      <stop offset="50%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#C084FC" />
     </linearGradient>
   </defs>
-
-  <!-- Deep space background rounded squircle -->
-  <rect width="32" height="32" rx="7" fill="#0B0F19" />
-
-  <!-- Radiant Apex 4-pointed Star -->
-  <path d="M16 2.5L17.5 7.5L22.5 9L17.5 10.5L16 15.5L14.5 10.5L9.5 9L14.5 7.5L16 2.5Z" fill="url(#favStarGrad)" />
-
-  <!-- Geometric Letter 'A' Frame -->
-  <path d="M16 12L7 28.5H11.5L14 23.5H18L20.5 28.5H25L16 12Z" fill="url(#favAstraGrad)" />
-  <path d="M16 16.5L14.5 20.5H17.5L16 16.5Z" fill="#0B0F19" />
-
-  <!-- Constellation Nodes & Bridge -->
-  <line x1="10.5" y1="26" x2="15" y2="21" stroke="#38BDF8" stroke-width="1.2" opacity="0.8" />
-  <line x1="17" y1="21" x2="21.5" y2="26" stroke="#C084FC" stroke-width="1.2" opacity="0.8" />
-  <circle cx="16" cy="9" r="1.3" fill="#FFFFFF" />
-  <circle cx="14.5" cy="20.5" r="1.2" fill="#67E8F9" />
-  <circle cx="17.5" cy="20.5" r="1.2" fill="#C084FC" />
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#astraSovereignBg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" stroke="url(#astraSovereignBorder)" stroke-width="1.5" />
+  <circle cx="32" cy="33" r="21" stroke="#38BDF8" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="2 3" />
+  <path d="M32 13L15 49H23.5L32 29.5V13Z" fill="url(#astraLeftPillar)" />
+  <path d="M32 13L49 49H40.5L32 29.5V13Z" fill="url(#astraRightPillar)" />
+  <path d="M12 40C20 44 42 36 52 25" stroke="url(#astraOrbitArc)" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M32 6L33.9 11.6L39.5 13.5L33.9 15.4L32 21L30.1 15.4L24.5 13.5L30.1 11.6L32 6Z" fill="#E0F2FE" />
+  <circle cx="32" cy="13.5" r="2" fill="#FFFFFF" />
+  <circle cx="51.5" cy="25.5" r="2.2" fill="#67E8F9" />
 </svg>

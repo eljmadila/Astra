@@ -1,0 +1,281 @@
+@model AspnetCoreMvcFull.ViewModels.Reassignments.ReassignmentHistoryIndexViewModel
+@{
+  ViewData["Title"] = "Staff Reassignment History";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <i class="bx bx-transfer-alt text-primary me-1"></i> Reassignment &amp; Mobility History
+        </h4>
+        <p class="text-muted mb-0 small">
+          Append-only ledger of all staff transfers, project additions, and removals with full audit provenance.
+          Corrections are recorded as new compensating reassignments, never edits.
+        </p>
+      </div>
+      @if (Model.CanReassign)
+      {
+        <a asp-action="Wizard" class="btn btn-primary">
+          <i class="bx bx-transfer me-1"></i> Reassign Employee
+        </a>
+      }
+    </div>
+  </div>
+
+  <!-- Filter & Search Bar -->
+  <div class="col-12 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <form asp-action="Index" method="get" class="row g-3 align-items-end">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label small fw-semibold">Search</label>
+            <input type="text" name="search" value="@Model.Search" class="form-control form-control-sm"
+                   placeholder="Employee, project code, or reason..." />
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label small fw-semibold">Employee</label>
+            <select name="employeeId" class="form-select form-select-sm">
+              <option value="">All Employees</option>
+              @foreach (var emp in Model.Employees)
+              {
+                <option value="@emp.Value" selected="@emp.Selected">@emp.Text</option>
+              }
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label small fw-semibold">Project (From / To)</label>
+            <select name="projectId" class="form-select form-select-sm">
+              <option value="">All Projects</option>
+              @foreach (var prj in Model.Projects)
+              {
+                <option value="@prj.Value" selected="@prj.Selected">@prj.Text</option>
+              }
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label small fw-semibold">Operation</label>
+            <select name="operationType" class="form-select form-select-sm">
+              <option value="">All Operations</option>
+              <option value="Move" selected="@(Model.OperationType == "Move")">Move (A → B)</option>
+              <option value="Add" selected="@(Model.OperationType == "Add")">Add (None → B)</option>
+              <option value="Remove" selected="@(Model.OperationType == "Remove")">Remove (A → None)</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label small fw-semibold">Performed By</label>
+            <select name="performedById" class="form-select form-select-sm">
+              <option value="">All Operators</option>
+              @foreach (var op in Model.Operators)
+              {
+                <option value="@op.Value" selected="@op.Selected">@op.Text</option>
+              }
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label small fw-semibold">Effective From</label>
+            <input type="date" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+          </div>
+
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label small fw-semibold">Effective To</label>
+            <input type="date" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+          </div>
+
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label small fw-semibold">Sort By</label>
+            <select name="sortBy" class="form-select form-select-sm">
+              <option value="date" selected="@(Model.SortBy == "date")">Effective Date</option>
+              <option value="created" selected="@(Model.SortBy == "created")">Recorded Timestamp</option>
+              <option value="employee" selected="@(Model.SortBy == "employee")">Employee Name</option>
+              <option value="operator" selected="@(Model.SortBy == "operator")">Performed By</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label small fw-semibold">Direction</label>
+            <select name="sortDir" class="form-select form-select-sm">
+              <option value="desc" selected="@(Model.SortDir == "desc")">Descending</option>
+              <option value="asc" selected="@(Model.SortDir == "asc")">Ascending</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-8 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-primary">
+              <i class="bx bx-filter-alt me-1"></i> Apply Filters
+            </button>
+            <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Reset</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reassignment Ledger Table -->
+  <div class="col-12">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+        <div>
+          <h6 class="mb-0 fw-bold">Immutable Reassignment Ledger</h6>
+          <small class="text-muted">Showing @Model.Items.Count of @Model.TotalCount recorded movement(s).</small>
+        </div>
+        <span class="badge bg-label-primary"><i class="bx bx-lock-alt me-1"></i>Append-Only</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Employee</th>
+                <th>Operation</th>
+                <th>From → To</th>
+                <th>Effective Date</th>
+                <th>Reason &amp; Tasks</th>
+                <th>Performed By</th>
+                <th>Timestamp (UTC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (Model.Items.Count == 0)
+              {
+                <tr>
+                  <td colspan="7" class="text-center py-5 text-muted">
+                    <i class="bx bx-transfer-alt fs-1 d-block mb-2 text-secondary"></i>
+                    <span class="fw-semibold d-block">No reassignment records match your current filters.</span>
+                    @if (Model.CanReassign)
+                    {
+                      <a asp-action="Wizard" class="btn btn-sm btn-primary mt-2">
+                        <i class="bx bx-transfer me-1"></i> Execute Reassignment
+                      </a>
+                    }
+                  </td>
+                </tr>
+              }
+              else
+              {
+                @foreach (var item in Model.Items)
+                {
+                  <tr>
+                    <td>
+                      <a asp-controller="Employees" asp-action="Details" asp-route-id="@item.EmployeeId" class="fw-semibold text-body d-block">
+                        @item.EmployeeName
+                      </a>
+                      <small class="text-muted">@item.EmployeeDepartment</small>
+                      @if (!item.IsEmployeeActive)
+                      {
+                        <span class="badge bg-label-secondary font-size-xs ms-1">Inactive</span>
+                      }
+                    </td>
+                    <td>
+                      @switch (item.OperationType)
+                      {
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Move:
+                          <span class="badge bg-label-primary"><i class="bx bx-transfer me-1"></i>Move</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Add:
+                          <span class="badge bg-label-success"><i class="bx bx-user-plus me-1"></i>Add</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Remove:
+                          <span class="badge bg-label-warning"><i class="bx bx-user-minus me-1"></i>Remove</span>
+                          break;
+                      }
+                    </td>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        @if (item.FromProjectId.HasValue)
+                        {
+                          <a asp-controller="Projects" asp-action="Details" asp-route-id="@item.FromProjectId" class="font-monospace fw-semibold text-secondary" title="@item.FromProjectName">
+                            @item.FromProjectCode
+                          </a>
+                        }
+                        else
+                        {
+                          <span class="text-muted fst-italic small">None</span>
+                        }
+
+                        <i class="bx bx-right-arrow-alt text-primary"></i>
+
+                        @if (item.ToProjectId.HasValue)
+                        {
+                          <div>
+                            <a asp-controller="Projects" asp-action="Details" asp-route-id="@item.ToProjectId" class="font-monospace fw-bold text-primary" title="@item.ToProjectName">
+                              @item.ToProjectCode
+                            </a>
+                            @if (!string.IsNullOrWhiteSpace(item.NewRoleName))
+                            {
+                              <span class="badge bg-label-info font-size-xs ms-1">@item.NewRoleName</span>
+                            }
+                          </div>
+                        }
+                        else
+                        {
+                          <span class="text-muted fst-italic small">None (Unassigned)</span>
+                        }
+                      </div>
+                    </td>
+                    <td>
+                      <span class="fw-semibold">@item.EffectiveDate.ToString("MMM dd, yyyy")</span>
+                    </td>
+                    <td style="max-width: 320px;" class="text-wrap">
+                      <div class="small text-body">@item.Reason</div>
+                      @if (item.OpenTasksAffectedCount > 0)
+                      {
+                        <span class="badge bg-label-warning font-size-xs mt-1">
+                          @item.OpenTasksAffectedCount Open Task(s): @item.TasksHandling
+                        </span>
+                      }
+                      @if (!string.IsNullOrWhiteSpace(item.AdminOverrideReason))
+                      {
+                        <span class="badge bg-label-danger font-size-xs mt-1" title="@item.AdminOverrideReason">
+                          Admin Override
+                        </span>
+                      }
+                    </td>
+                    <td class="small fw-semibold">@item.PerformedByName</td>
+                    <td class="small text-muted">@item.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      @if (Model.TotalPages > 1)
+      {
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <small class="text-muted">Page @Model.Page of @Model.TotalPages (@Model.TotalCount total)</small>
+          <nav aria-label="Reassignment pagination">
+            <ul class="pagination pagination-sm mb-0">
+              @for (int p = 1; p <= Model.TotalPages; p++)
+              {
+                <li class="page-item @(p == Model.Page ? "active" : "")">
+                  <a class="page-link"
+                     asp-action="Index"
+                     asp-route-search="@Model.Search"
+                     asp-route-employeeId="@Model.EmployeeId"
+                     asp-route-projectId="@Model.ProjectId"
+                     asp-route-performedById="@Model.PerformedById"
+                     asp-route-operationType="@Model.OperationType"
+                     asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                     asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                     asp-route-sortBy="@Model.SortBy"
+                     asp-route-sortDir="@Model.SortDir"
+                     asp-route-page="@p"
+                     asp-route-pageSize="@Model.PageSize">@p</a>
+                </li>
+              }
+            </ul>
+          </nav>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+

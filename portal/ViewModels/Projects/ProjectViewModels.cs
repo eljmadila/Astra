@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using AspnetCoreMvcFull.Entities;
+using AspnetCoreMvcFull.ViewModels.Reassignments;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace AspnetCoreMvcFull.ViewModels.Projects;
@@ -23,6 +24,8 @@ public class ProjectListItemViewModel
     public DateOnly? ActualEndDate { get; set; }
     public bool IsOverdue { get; set; }
     public int DaysOverdue { get; set; }
+    public bool IsAtRisk { get; set; }
+    public List<string> AtRiskReasons { get; set; } = [];
     public bool IsArchived { get; set; }
     public bool CanEdit { get; set; }
     public bool CanArchive { get; set; }
@@ -157,7 +160,119 @@ public class ProjectDetailsViewModel
     public List<SelectListItem> ActiveProjectRoles { get; set; } = [];
     public bool RequiresAdminOverrideForAssign { get; set; }
 
+    public List<ReassignmentHistoryItemViewModel> Reassignments { get; set; } = [];
     public List<AuditLog> RecentAuditLogs { get; set; } = [];
+
+    // Week 5: Milestones, Tasks & Progress Log
+    public List<Milestone> Milestones { get; set; } = [];
+    public List<ProjectTask> Tasks { get; set; } = [];
+    public List<ProgressUpdate> ProgressUpdates { get; set; } = [];
+    public List<SelectListItem> ActiveTeamMemberOptions { get; set; } = [];
+    public int DerivedProgressPreviewPercent { get; set; }
+    public int OpenTasksCount { get; set; }
+    public int IncompleteMilestonesCount { get; set; }
+    public bool IsAtRisk { get; set; }
+    public List<string> AtRiskReasons { get; set; } = [];
+    public string AtRiskRuleTooltip { get; set; } = string.Empty;
+
+    // Task Filters & Sorting
+    public string? TaskStatusFilter { get; set; }
+    public int? TaskAssigneeFilter { get; set; }
+    public bool TaskOverdueOnly { get; set; }
+    public string TaskSortBy { get; set; } = "due";
+}
+
+public class MilestoneFormInputModel
+{
+    public int? MilestoneId { get; set; }
+
+    [Required]
+    public int ProjectId { get; set; }
+
+    [Required(ErrorMessage = "Milestone title is required.")]
+    [MaxLength(200)]
+    public string Title { get; set; } = string.Empty;
+
+    [Required]
+    public DateOnly DueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14));
+
+    public bool Completed { get; set; } = false;
+
+    public DateOnly? CompletedOn { get; set; }
+}
+
+public class TaskFormInputModel
+{
+    public int? TaskId { get; set; }
+
+    [Required]
+    public int ProjectId { get; set; }
+
+    [Required(ErrorMessage = "Task title is required.")]
+    [MaxLength(200)]
+    public string Title { get; set; } = string.Empty;
+
+    [MaxLength(2000)]
+    public string? Description { get; set; }
+
+    public int? AssigneeId { get; set; }
+
+    [Required]
+    public DateOnly DueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
+
+    public ProjectTaskStatus Status { get; set; } = ProjectTaskStatus.ToDo;
+
+    public string? RowVersion { get; set; }
+
+    public bool ForceOverwriteConcurrency { get; set; } = false;
+}
+
+public class TaskStatusUpdateInputModel
+{
+    [Required]
+    public int ProjectId { get; set; }
+
+    [Required]
+    public int TaskId { get; set; }
+
+    [Required]
+    public ProjectTaskStatus NewStatus { get; set; }
+
+    public string? ReturnUrl { get; set; }
+}
+
+public class ProgressUpdateFormInputModel
+{
+    [Required]
+    public int ProjectId { get; set; }
+
+    [Required]
+    public ProjectStatus NewStatus { get; set; }
+
+    [Range(0, 100)]
+    public int? NewProgressPercent { get; set; }
+
+    [Required(ErrorMessage = "A progress update note (3 to 1000 characters) is required.")]
+    [MinLength(3)]
+    [MaxLength(1000)]
+    public string Note { get; set; } = string.Empty;
+
+    [Required]
+    public DateOnly EffectiveDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    public bool ConfirmCompleteWithIncompleteItems { get; set; } = false;
+
+    public bool SetProgressTo100OnComplete { get; set; } = true;
+}
+
+public class TaskConcurrencyConflictViewModel
+{
+    public int TaskId { get; set; }
+    public int ProjectId { get; set; }
+    public string ProjectCode { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public TaskFormInputModel SubmittedModel { get; set; } = null!;
+    public ProjectTask DatabaseRecord { get; set; } = null!;
 }
 
 public class AssignTeamMemberRowInputModel

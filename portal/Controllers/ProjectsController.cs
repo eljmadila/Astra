@@ -3,6 +3,7 @@ using AspnetCoreMvcFull.Data;
 using AspnetCoreMvcFull.Entities;
 using AspnetCoreMvcFull.Services;
 using AspnetCoreMvcFull.ViewModels.Projects;
+using AspnetCoreMvcFull.ViewModels.Reassignments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,8 @@ public class ProjectsController : Controller
     private readonly IProjectScopingService _scopingService;
     private readonly IProjectCodeGenerator _codeGenerator;
     private readonly ITeamAssignmentService _teamAssignmentService;
+    private readonly IProgressTrackingService _progressTrackingService;
+    private readonly IProjectHealthService _healthService;
     private readonly IAuditService _auditService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILogger<ProjectsController> _logger;
@@ -27,14 +30,18 @@ public class ProjectsController : Controller
         IProjectScopingService scopingService,
         IProjectCodeGenerator codeGenerator,
         ITeamAssignmentService teamAssignmentService,
+        IProgressTrackingService progressTrackingService,
         IAuditService auditService,
         UserManager<ApplicationUser> userManager,
-        ILogger<ProjectsController> logger)
+        ILogger<ProjectsController> logger,
+        IProjectHealthService? healthService = null)
     {
         _context = context;
         _scopingService = scopingService;
         _codeGenerator = codeGenerator;
         _teamAssignmentService = teamAssignmentService;
+        _progressTrackingService = progressTrackingService;
+        _healthService = healthService ?? new ProjectHealthService();
         _auditService = auditService;
         _userManager = userManager;
         _logger = logger;
@@ -63,6 +70,8 @@ public class ProjectsController : Controller
             .Include(p => p.ProjectClients)
                 .ThenInclude(pc => pc.Client)
             .Include(p => p.ProjectAssignments)
+            .Include(p => p.Milestones)
+            .Include(p => p.Tasks)
             .AsNoTracking()
             .AsQueryable();
 
@@ -155,9 +164,7 @@ public class ProjectsController : Controller
 
         var projectItems = projectsRaw.Select(p =>
         {
-            var isOverdue = p.Status != ProjectStatus.Completed &&
-                            p.Status != ProjectStatus.Cancelled &&
-                            p.PlannedEndDate < today;
+            var health = _healthService.EvaluateProjectHealth(p, today);
 
             return new ProjectListItemViewModel
             {
@@ -176,8 +183,10 @@ public class ProjectsController : Controller
                 StartDate = p.StartDate,
                 PlannedEndDate = p.PlannedEndDate,
                 ActualEndDate = p.ActualEndDate,
-                IsOverdue = isOverdue,
-                DaysOverdue = isOverdue ? (today.DayNumber - p.PlannedEndDate.DayNumber) : 0,
+                IsOverdue = health.IsOverdue,
+                DaysOverdue = health.DaysOverdue,
+                IsAtRisk = health.IsAtRisk,
+                AtRiskReasons = health.AtRiskReasons,
                 IsArchived = p.IsArchived,
                 CanEdit = _scopingService.CanUserEditProject(p, User, CurrentUserId),
                 CanArchive = _scopingService.CanUserArchiveProject(p, User, CurrentUserId)
@@ -220,7 +229,11 @@ public class ProjectsController : Controller
         int id,
         string? tab = "overview",
         bool showPast = false,
-        DateOnly? asOfDate = null)
+        DateOnly? asOfDate = null,
+        string? taskStatus = null,
+        int? taskAssigneeId = null,
+        bool taskOverdueOnly = false,
+        string taskSortBy = "due")
     {
         var project = await _context.Projects
             .Include(p => p.Lead)
@@ -247,11 +260,15 @@ public class ProjectsController : Controller
             return NotFound();
         }
 
-        var activeTab = (!string.IsNullOrWhiteSpace(tab) && tab.Equals("team", StringComparison.OrdinalIgnoreCase)) ||
-                        showPast ||
-                        asOfDate.HasValue
-            ? "team"
-            : "overview";
+        var normalizedTab = tab?.Trim().ToLowerInvariant() ?? "overview";
+        var activeTab = normalizedTab switch
+        {
+            "reassignments" => "reassignments",
+            "tasks" => "tasks",
+            "progress" => "progress",
+            "team" => "team",
+            _ => (showPast || asOfDate.HasValue) ? "team" : "overview"
+        };
 
         var currentTeam = project.ProjectAssignments
             .Where(pa => pa.EndDate == null)
@@ -305,9 +322,127 @@ public class ProjectsController : Controller
             .Take(10)
             .ToListAsync();
 
+        var projectReassignments = await _context.Reassignments
+            .Include(r => r.User)
+            .Include(r => r.FromProject)
+            .Include(r => r.ToProject)
+            .Include(r => r.RoleOnNewProject)
+            .Include(r => r.PerformedBy)
+            .AsNoTracking()
+            .Where(r => r.FromProjectId == id || r.ToProjectId == id)
+            .OrderByDescending(r => r.EffectiveDate)
+            .ThenByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new ReassignmentHistoryItemViewModel
+            {
+                Id = r.Id,
+                EmployeeId = r.UserId,
+                EmployeeName = r.User.Name,
+                EmployeeDepartment = r.User.Department,
+                IsEmployeeActive = r.User.IsActive,
+                OperationType = r.FromProjectId.HasValue && r.ToProjectId.HasValue
+                    ? ReassignmentOperationType.Move
+                    : (!r.FromProjectId.HasValue && r.ToProjectId.HasValue
+                        ? ReassignmentOperationType.Add
+                        : ReassignmentOperationType.Remove),
+                FromProjectId = r.FromProjectId,
+                FromProjectCode = r.FromProject != null ? r.FromProject.Code : null,
+                FromProjectName = r.FromProject != null ? r.FromProject.Name : null,
+                ToProjectId = r.ToProjectId,
+                ToProjectCode = r.ToProject != null ? r.ToProject.Code : null,
+                ToProjectName = r.ToProject != null ? r.ToProject.Name : null,
+                NewRoleName = r.RoleOnNewProject != null ? r.RoleOnNewProject.Name : null,
+                EffectiveDate = r.EffectiveDate,
+                Reason = r.Reason,
+                TasksHandling = r.TasksHandling,
+                OpenTasksAffectedCount = r.OpenTasksAffectedCount,
+                AdminOverrideReason = r.AdminOverrideReason,
+                PerformedById = r.PerformedById,
+                PerformedByName = r.PerformedBy.Name,
+                CreatedAt = r.CreatedAt
+            })
+            .ToListAsync();
+
         var requiresOverride = project.IsArchived ||
                                project.Status == ProjectStatus.Completed ||
                                project.Status == ProjectStatus.Cancelled;
+
+        // Week 5: Load Milestones, Tasks, and Progress Updates
+        var milestones = await _context.Milestones
+            .AsNoTracking()
+            .Where(m => m.ProjectId == id)
+            .OrderBy(m => m.DisplayOrder)
+            .ThenBy(m => m.DueDate)
+            .ThenBy(m => m.Id)
+            .ToListAsync();
+
+        var allProjectTasks = await _context.ProjectTasks
+            .Include(t => t.Assignee)
+            .AsNoTracking()
+            .Where(t => t.ProjectId == id)
+            .ToListAsync();
+
+        var derivedPreview = _progressTrackingService.CalculateDerivedProgressPercent(allProjectTasks, milestones);
+        var openTasksCount = allProjectTasks.Count(t => t.Status != ProjectTaskStatus.Done && t.Status != ProjectTaskStatus.Cancelled);
+        var incompleteMilestonesCount = milestones.Count(m => !m.Completed);
+
+        // Apply task filters & sorting
+        var filteredTasks = allProjectTasks.AsEnumerable();
+        if (!string.IsNullOrWhiteSpace(taskStatus) &&
+            Enum.TryParse<ProjectTaskStatus>(taskStatus, true, out var parsedTaskStatus))
+        {
+            filteredTasks = filteredTasks.Where(t => t.Status == parsedTaskStatus);
+        }
+
+        if (taskAssigneeId.HasValue)
+        {
+            if (taskAssigneeId.Value == 0)
+            {
+                filteredTasks = filteredTasks.Where(t => t.AssigneeId == null);
+            }
+            else
+            {
+                filteredTasks = filteredTasks.Where(t => t.AssigneeId == taskAssigneeId.Value);
+            }
+        }
+
+        var todayDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (taskOverdueOnly)
+        {
+            filteredTasks = filteredTasks.Where(t =>
+                t.Status != ProjectTaskStatus.Done &&
+                t.Status != ProjectTaskStatus.Cancelled &&
+                t.DueDate < todayDate);
+        }
+
+        filteredTasks = (taskSortBy?.ToLowerInvariant()) switch
+        {
+            "title" => filteredTasks.OrderBy(t => t.Title).ThenBy(t => t.DueDate),
+            "status" => filteredTasks.OrderBy(t => t.Status).ThenBy(t => t.DueDate),
+            "assignee" => filteredTasks.OrderBy(t => t.Assignee?.Name ?? "ZZZ").ThenBy(t => t.DueDate),
+            _ => filteredTasks.OrderBy(t => t.DueDate).ThenBy(t => t.Status).ThenBy(t => t.Title)
+        };
+
+        var progressUpdates = await _context.ProgressUpdates
+            .Include(pu => pu.CreatedBy)
+            .AsNoTracking()
+            .Where(pu => pu.ProjectId == id)
+            .OrderByDescending(pu => pu.EffectiveDate)
+            .ThenByDescending(pu => pu.CreatedAt)
+            .ThenByDescending(pu => pu.Id)
+            .ToListAsync();
+
+        var activeTeamMemberOptions = currentTeam
+            .Select(pa => new SelectListItem
+            {
+                Value = pa.UserId.ToString(),
+                Text = $"{pa.User.Name} ({pa.RoleOnProject.Name})"
+            })
+            .ToList();
+
+        project.Milestones = milestones;
+        project.Tasks = allProjectTasks;
+        var projectHealth = _healthService.EvaluateProjectHealth(project, todayDate);
 
         var model = new ProjectDetailsViewModel
         {
@@ -327,7 +462,22 @@ public class ProjectsController : Controller
             AvailableEmployees = availableEmployees,
             ActiveProjectRoles = activeProjectRoles,
             RequiresAdminOverrideForAssign = requiresOverride,
-            RecentAuditLogs = auditLogs
+            Reassignments = projectReassignments,
+            RecentAuditLogs = auditLogs,
+            Milestones = milestones,
+            Tasks = filteredTasks.ToList(),
+            ProgressUpdates = progressUpdates,
+            ActiveTeamMemberOptions = activeTeamMemberOptions,
+            DerivedProgressPreviewPercent = derivedPreview,
+            OpenTasksCount = openTasksCount,
+            IncompleteMilestonesCount = incompleteMilestonesCount,
+            IsAtRisk = projectHealth.IsAtRisk,
+            AtRiskReasons = projectHealth.AtRiskReasons,
+            AtRiskRuleTooltip = _healthService.GetAtRiskRuleExplanation(),
+            TaskStatusFilter = taskStatus,
+            TaskAssigneeFilter = taskAssigneeId,
+            TaskOverdueOnly = taskOverdueOnly,
+            TaskSortBy = taskSortBy ?? "due"
         };
 
         return View(model);
@@ -947,6 +1097,391 @@ public class ProjectsController : Controller
         TempData["SuccessMessage"] = $"Project '{project.Code}' restored from archive.";
         return RedirectToAction(nameof(Details), new { id = project.Id });
     }
+
+    #region Week 5: Milestones, Tasks & Progress Tracking Endpoints
+
+    // POST: /Projects/SaveMilestone
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveMilestone(
+        [Bind("MilestoneId,ProjectId,Title,DueDate,Completed,CompletedOn")] MilestoneFormInputModel model)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == model.ProjectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var operatorId = CurrentUserId ?? project.LeadId;
+        var dto = new MilestoneInputDto(model.ProjectId, model.Title, model.DueDate, model.Completed, model.CompletedOn);
+
+        var result = model.MilestoneId.HasValue && model.MilestoneId.Value > 0
+            ? await _progressTrackingService.UpdateMilestoneAsync(model.MilestoneId.Value, dto, operatorId)
+            : await _progressTrackingService.CreateMilestoneAsync(dto, operatorId);
+
+        if (result.IsNotFound) return NotFound();
+        if (result.IsForbidden) return Forbid();
+
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = model.MilestoneId.HasValue ? "Milestone updated." : "Milestone created.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = model.ProjectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/ToggleMilestone
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleMilestone(int projectId, int milestoneId, bool completed, DateOnly? completedOn = null)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var result = await _progressTrackingService.ToggleMilestoneCompletionAsync(
+            projectId,
+            milestoneId,
+            completed,
+            completedOn,
+            CurrentUserId ?? project.LeadId);
+
+        if (result.IsNotFound) return NotFound();
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = completed ? "Milestone marked completed." : "Milestone marked incomplete.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = projectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/ReorderMilestone
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReorderMilestone(int projectId, int milestoneId, string direction)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var result = await _progressTrackingService.ReorderMilestoneAsync(
+            projectId,
+            milestoneId,
+            direction,
+            CurrentUserId ?? project.LeadId);
+
+        if (result.IsNotFound) return NotFound();
+        return RedirectToAction(nameof(Details), new { id = projectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/DeleteMilestone
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteMilestone(int projectId, int milestoneId)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var result = await _progressTrackingService.DeleteMilestoneAsync(
+            projectId,
+            milestoneId,
+            CurrentUserId ?? project.LeadId);
+
+        if (result.IsNotFound) return NotFound();
+        TempData["SuccessMessage"] = "Milestone deleted and derived progress recalculated.";
+        return RedirectToAction(nameof(Details), new { id = projectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/SaveTask
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveTask(
+        [Bind("TaskId,ProjectId,Title,Description,AssigneeId,DueDate,Status,RowVersion,ForceOverwriteConcurrency")]
+        TaskFormInputModel model)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == model.ProjectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var operatorId = CurrentUserId ?? project.LeadId;
+        var dto = new TaskInputDto(
+            model.ProjectId,
+            model.Title,
+            model.Description,
+            model.AssigneeId,
+            model.DueDate,
+            model.Status,
+            model.RowVersion);
+
+        var result = model.TaskId.HasValue && model.TaskId.Value > 0
+            ? await _progressTrackingService.UpdateTaskAsync(
+                model.TaskId.Value,
+                dto,
+                operatorId,
+                model.ForceOverwriteConcurrency)
+            : await _progressTrackingService.CreateTaskAsync(dto, operatorId);
+
+        if (result.IsConcurrencyConflict && result.CurrentDatabaseTask is not null)
+        {
+            var conflictVm = new TaskConcurrencyConflictViewModel
+            {
+                TaskId = model.TaskId ?? result.CurrentDatabaseTask.Id,
+                ProjectId = project.Id,
+                ProjectCode = project.Code,
+                ProjectName = project.Name,
+                SubmittedModel = model,
+                DatabaseRecord = result.CurrentDatabaseTask
+            };
+            return View("TaskConcurrencyConflict", conflictVm);
+        }
+
+        if (result.IsNotFound) return NotFound();
+        if (result.IsForbidden) return Forbid();
+
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = model.TaskId.HasValue ? "Task updated." : "Task created.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = model.ProjectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/CancelTask
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelTask(int projectId, int taskId)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var result = await _progressTrackingService.CancelTaskAsync(
+            projectId,
+            taskId,
+            CurrentUserId ?? project.LeadId);
+
+        if (result.IsNotFound) return NotFound();
+        TempData["SuccessMessage"] = "Task marked as Cancelled.";
+        return RedirectToAction(nameof(Details), new { id = projectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/UpdateTaskStatus
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateTaskStatus(
+        [Bind("ProjectId,TaskId,NewStatus,ReturnUrl")] TaskStatusUpdateInputModel model)
+    {
+        if (!CurrentUserId.HasValue)
+        {
+            return Challenge();
+        }
+
+        if (User.IsInRole("Viewer") && !User.IsInRole("Admin") && !User.IsInRole("Manager") && !User.IsInRole("Employee"))
+        {
+            return Forbid();
+        }
+
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == model.ProjectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        bool canManageProject = _scopingService.CanUserEditProject(project, User, CurrentUserId);
+
+        var result = await _progressTrackingService.UpdateTaskStatusAsync(
+            model.ProjectId,
+            model.TaskId,
+            model.NewStatus,
+            CurrentUserId.Value,
+            canManageProject);
+
+        if (result.IsForbidden) return Forbid();
+        if (result.IsNotFound) return NotFound();
+
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = $"Task status updated to {model.NewStatus}.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
+        {
+            return LocalRedirect(model.ReturnUrl);
+        }
+
+        return RedirectToAction(nameof(Details), new { id = model.ProjectId, tab = "tasks" });
+    }
+
+    // POST: /Projects/SwitchProgressMode
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SwitchProgressMode(int projectId, ProgressMode newMode)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == projectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var result = await _progressTrackingService.SwitchProgressModeAsync(
+            projectId,
+            newMode,
+            CurrentUserId ?? project.LeadId);
+
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = $"Progress calculation mode switched to {newMode}.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = projectId, tab = "progress" });
+    }
+
+    // POST: /Projects/RecordProgressUpdate
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RecordProgressUpdate(
+        [Bind("ProjectId,NewStatus,NewProgressPercent,Note,EffectiveDate,ConfirmCompleteWithIncompleteItems,SetProgressTo100OnComplete")]
+        ProgressUpdateFormInputModel model)
+    {
+        var project = await _context.Projects
+            .Include(p => p.ProjectAssignments)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == model.ProjectId);
+
+        if (project is null || !_scopingService.CanUserViewProject(project, User, CurrentUserId))
+        {
+            return NotFound();
+        }
+
+        if (!_scopingService.CanUserEditProject(project, User, CurrentUserId))
+        {
+            return Forbid();
+        }
+
+        var dto = new ManualProgressUpdateDto(
+            model.ProjectId,
+            model.NewStatus,
+            model.NewProgressPercent,
+            model.Note,
+            model.EffectiveDate,
+            model.ConfirmCompleteWithIncompleteItems,
+            model.SetProgressTo100OnComplete);
+
+        var result = await _progressTrackingService.RecordManualProgressUpdateAsync(
+            dto,
+            CurrentUserId ?? project.LeadId);
+
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.ErrorMessage;
+        }
+        else
+        {
+            TempData["SuccessMessage"] = "Progress update recorded to append-only project timeline.";
+        }
+
+        return RedirectToAction(nameof(Details), new { id = model.ProjectId, tab = "progress" });
+    }
+
+    #endregion
 
     #region Private Helpers
 

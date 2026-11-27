@@ -1,4 +1,5 @@
 using AspnetCoreMvcFull.Entities;
+using AspnetCoreMvcFull.ViewModels.Reassignments;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace AspnetCoreMvcFull.ViewModels.Employees;
@@ -57,6 +58,19 @@ public class EmployeeProjectEngagementViewModel
     public string? RemovalReason { get; set; }
 }
 
+public class EmployeeOpenTaskViewModel
+{
+    public int TaskId { get; set; }
+    public int ProjectId { get; set; }
+    public string ProjectCode { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public DateOnly DueDate { get; set; }
+    public ProjectTaskStatus Status { get; set; }
+    public bool IsOverdue { get; set; }
+    public bool IsFlaggedFromReassignment { get; set; }
+}
+
 public class EmployeeProfileViewModel
 {
     public int Id { get; set; }
@@ -70,8 +84,11 @@ public class EmployeeProfileViewModel
 
     public List<EmployeeProjectEngagementViewModel> CurrentProjects { get; set; } = [];
     public List<EmployeeProjectEngagementViewModel> PastProjects { get; set; } = [];
+    public List<EmployeeOpenTaskViewModel> OpenTasks { get; set; } = [];
+    public List<ReassignmentHistoryItemViewModel> Reassignments { get; set; } = [];
 
     public bool IsAdmin { get; set; }
+    public bool CanReassign { get; set; }
     public bool IsSelf { get; set; }
 }
 

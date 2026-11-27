@@ -3,6 +3,7 @@ using AspnetCoreMvcFull.Data;
 using AspnetCoreMvcFull.Entities;
 using AspnetCoreMvcFull.Services;
 using AspnetCoreMvcFull.ViewModels.Employees;
+using AspnetCoreMvcFull.ViewModels.Reassignments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -279,6 +280,69 @@ public class EmployeesController : Controller
             })
             .ToList();
 
+        var reassignments = await _context.Reassignments
+            .Include(r => r.FromProject)
+            .Include(r => r.ToProject)
+            .Include(r => r.RoleOnNewProject)
+            .Include(r => r.PerformedBy)
+            .AsNoTracking()
+            .Where(r => r.UserId == id)
+            .OrderByDescending(r => r.EffectiveDate)
+            .ThenByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new ReassignmentHistoryItemViewModel
+            {
+                Id = r.Id,
+                EmployeeId = r.UserId,
+                EmployeeName = user.Name,
+                EmployeeDepartment = user.Department,
+                IsEmployeeActive = user.IsActive,
+                OperationType = r.FromProjectId.HasValue && r.ToProjectId.HasValue
+                    ? ReassignmentOperationType.Move
+                    : (!r.FromProjectId.HasValue && r.ToProjectId.HasValue
+                        ? ReassignmentOperationType.Add
+                        : ReassignmentOperationType.Remove),
+                FromProjectId = r.FromProjectId,
+                FromProjectCode = r.FromProject != null ? r.FromProject.Code : null,
+                FromProjectName = r.FromProject != null ? r.FromProject.Name : null,
+                ToProjectId = r.ToProjectId,
+                ToProjectCode = r.ToProject != null ? r.ToProject.Code : null,
+                ToProjectName = r.ToProject != null ? r.ToProject.Name : null,
+                NewRoleName = r.RoleOnNewProject != null ? r.RoleOnNewProject.Name : null,
+                EffectiveDate = r.EffectiveDate,
+                Reason = r.Reason,
+                TasksHandling = r.TasksHandling,
+                OpenTasksAffectedCount = r.OpenTasksAffectedCount,
+                AdminOverrideReason = r.AdminOverrideReason,
+                PerformedById = r.PerformedById,
+                PerformedByName = r.PerformedBy.Name,
+                CreatedAt = r.CreatedAt
+            })
+            .ToListAsync();
+
+        var openTasks = await _context.ProjectTasks
+            .Include(t => t.Project)
+            .AsNoTracking()
+            .Where(t => t.AssigneeId == id &&
+                        t.Status != ProjectTaskStatus.Done &&
+                        t.Status != ProjectTaskStatus.Cancelled &&
+                        !t.Project.IsArchived)
+            .OrderBy(t => t.DueDate)
+            .ThenBy(t => t.Project.Code)
+            .Select(t => new EmployeeOpenTaskViewModel
+            {
+                TaskId = t.Id,
+                ProjectId = t.ProjectId,
+                ProjectCode = t.Project.Code,
+                ProjectName = t.Project.Name,
+                Title = t.Title,
+                DueDate = t.DueDate,
+                Status = t.Status,
+                IsOverdue = t.DueDate < DateOnly.FromDateTime(DateTime.UtcNow),
+                IsFlaggedFromReassignment = t.IsFlaggedFromReassignment
+            })
+            .ToListAsync();
+
         var model = new EmployeeProfileViewModel
         {
             Id = user.Id,
@@ -291,11 +355,17 @@ public class EmployeesController : Controller
             LastLoginAt = user.LastLoginAt,
             CurrentProjects = currentProjects,
             PastProjects = pastProjects,
+            OpenTasks = openTasks,
+            Reassignments = reassignments,
             IsAdmin = User.IsInRole("Admin"),
+            CanReassign = User.IsInRole("Admin") || User.IsInRole("Manager"),
             IsSelf = CurrentUserId == user.Id
         };
 
-        return View(model);
+        return View("Details", model);
     }
+
+    [HttpGet]
+    public Task<IActionResult> Profile(int id) => Details(id == 0 && CurrentUserId.HasValue ? CurrentUserId.Value : id);
 }
 

@@ -1,0 +1,260 @@
+@model AspnetCoreMvcFull.ViewModels.Tasks.MyTasksIndexViewModel
+@{
+  ViewData["Title"] = "My Assigned Tasks";
+  bool isViewerOnly = User.IsInRole("Viewer") && !User.IsInRole("Admin") && !User.IsInRole("Manager") && !User.IsInRole("Employee");
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <i class="bx bx-check-square text-primary me-1"></i> My Project Tasks — @Model.UserName
+        </h4>
+        <p class="text-muted mb-0 small">
+          Your personal work queue across all active project engagements, grouped by due date with instant status updates.
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a asp-action="MyTasks" asp-route-includeCompleted="@(!Model.IncludeCompleted)" asp-route-statusFilter="@Model.StatusFilter"
+           class="btn btn-sm @(Model.IncludeCompleted ? "btn-secondary" : "btn-outline-secondary")">
+          <i class="bx @(Model.IncludeCompleted ? "bx-hide" : "bx-check-double") me-1"></i>
+          @(Model.IncludeCompleted ? "Hide Completed Tasks" : "Show Completed Tasks")
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary KPI Cards -->
+  <div class="col-sm-6 col-xl-3 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <span class="text-muted small d-block mb-1">Total Open Tasks</span>
+            <h3 class="fw-bold mb-0 text-primary">@Model.TotalOpenCount</h3>
+          </div>
+          <div class="avatar avatar-md">
+            <span class="avatar-initial rounded bg-label-primary"><i class="bx bx-task fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <span class="text-muted small d-block mb-1">Overdue Tasks</span>
+            <h3 class="fw-bold mb-0 @(Model.OverdueCount > 0 ? "text-danger" : "text-secondary")">@Model.OverdueCount</h3>
+          </div>
+          <div class="avatar avatar-md">
+            <span class="avatar-initial rounded bg-label-danger"><i class="bx bx-time-five fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <span class="text-muted small d-block mb-1">Due Within 7 Days</span>
+            <h3 class="fw-bold mb-0 text-warning">@Model.DueSoonCount</h3>
+          </div>
+          <div class="avatar avatar-md">
+            <span class="avatar-initial rounded bg-label-warning"><i class="bx bx-calendar-exclamation fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-between">
+          <div>
+            <span class="text-muted small d-block mb-1">Blocked Tasks</span>
+            <h3 class="fw-bold mb-0 @(Model.BlockedCount > 0 ? "text-danger" : "text-secondary")">@Model.BlockedCount</h3>
+          </div>
+          <div class="avatar avatar-md">
+            <span class="avatar-initial rounded bg-label-dark"><i class="bx bx-block fs-4"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="col-12 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body py-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <span class="small fw-semibold text-muted me-2"><i class="bx bx-filter-alt me-1"></i>Filter by Status:</span>
+          <a asp-action="MyTasks" asp-route-includeCompleted="@Model.IncludeCompleted"
+             class="btn btn-sm @(string.IsNullOrWhiteSpace(Model.StatusFilter) ? "btn-primary" : "btn-outline-secondary")">
+            All
+          </a>
+          <a asp-action="MyTasks" asp-route-statusFilter="ToDo" asp-route-includeCompleted="@Model.IncludeCompleted"
+             class="btn btn-sm @(Model.StatusFilter == "ToDo" ? "btn-secondary" : "btn-outline-secondary")">
+            To Do
+          </a>
+          <a asp-action="MyTasks" asp-route-statusFilter="InProgress" asp-route-includeCompleted="@Model.IncludeCompleted"
+             class="btn btn-sm @(Model.StatusFilter == "InProgress" ? "btn-primary" : "btn-outline-primary")">
+            In Progress
+          </a>
+          <a asp-action="MyTasks" asp-route-statusFilter="Blocked" asp-route-includeCompleted="@Model.IncludeCompleted"
+             class="btn btn-sm @(Model.StatusFilter == "Blocked" ? "btn-danger" : "btn-outline-danger")">
+            Blocked
+          </a>
+          @if (Model.IncludeCompleted)
+          {
+            <a asp-action="MyTasks" asp-route-statusFilter="Done" asp-route-includeCompleted="true"
+               class="btn btn-sm @(Model.StatusFilter == "Done" ? "btn-success" : "btn-outline-success")">
+              Done
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grouped Tasks By Due Bucket -->
+  <div class="col-12">
+    @if (Model.GroupedByDueBucket.Count == 0)
+    {
+      <div class="card shadow-sm border-0">
+        <div class="card-body text-center py-5 text-muted">
+          <i class="bx bx-check-circle fs-1 text-success d-block mb-2"></i>
+          <h6 class="fw-bold text-secondary mb-1">Your Task Queue is Clear</h6>
+          <p class="small mb-0">You have no assigned tasks matching the current filter.</p>
+        </div>
+      </div>
+    }
+    else
+    {
+      @foreach (var (bucket, bucketTasks) in Model.GroupedByDueBucket)
+      {
+        var headerClass = bucket switch
+        {
+          "Overdue" => "bg-label-danger text-danger",
+          "Due Today" => "bg-label-warning text-warning",
+          "Due Within 7 Days" => "bg-label-info text-info",
+          "Completed / Cancelled" => "bg-label-secondary text-secondary",
+          _ => "bg-light text-body"
+        };
+
+        <div class="card shadow-sm border-0 mb-4">
+          <div class="card-header @headerClass d-flex justify-content-between align-items-center py-3">
+            <h6 class="mb-0 fw-bold">
+              <i class="bx bx-calendar-event me-1"></i> @bucket
+            </h6>
+            <span class="badge bg-white text-dark">@bucketTasks.Count Task(s)</span>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive text-nowrap">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Task Deliverable</th>
+                    <th>Project</th>
+                    <th>Due Date</th>
+                    <th>Current Status</th>
+                    @if (!isViewerOnly)
+                    {
+                      <th class="text-end">Quick Status Update</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (var t in bucketTasks)
+                  {
+                    <tr>
+                      <td class="text-wrap" style="max-width: 340px;">
+                        <div class="fw-semibold text-body">
+                          @t.Title
+                          @if (t.IsFlaggedFromReassignment)
+                          {
+                            <span class="badge bg-label-warning font-size-xs ms-1" title="Kept assigned following project reassignment">
+                              <i class="bx bx-flag me-1"></i>Flagged (Reassigned)
+                            </span>
+                          }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(t.Description))
+                        {
+                          <small class="text-muted d-block">@t.Description</small>
+                        }
+                      </td>
+                      <td>
+                        <a asp-controller="Projects" asp-action="Details" asp-route-id="@t.ProjectId" asp-route-tab="tasks"
+                           class="font-monospace fw-bold text-primary d-block">
+                          @t.ProjectCode
+                        </a>
+                        <small class="text-muted">@t.ProjectName</small>
+                      </td>
+                      <td>
+                        <span class="fw-semibold @(t.IsOverdue ? "text-danger" : "")">
+                          @t.DueDate.ToString("MMM dd, yyyy")
+                        </span>
+                        @if (t.IsOverdue)
+                        {
+                          <span class="badge bg-danger font-size-xs ms-1">Overdue</span>
+                        }
+                      </td>
+                      <td>
+                        @switch (t.Status)
+                        {
+                          case AspnetCoreMvcFull.Entities.ProjectTaskStatus.ToDo:
+                            <span class="badge bg-label-secondary"><i class="bx bx-circle me-1"></i>To Do</span>
+                            break;
+                          case AspnetCoreMvcFull.Entities.ProjectTaskStatus.InProgress:
+                            <span class="badge bg-label-primary"><i class="bx bx-loader-circle me-1"></i>In Progress</span>
+                            break;
+                          case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Blocked:
+                            <span class="badge bg-danger"><i class="bx bx-block me-1"></i>Blocked</span>
+                            break;
+                          case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Done:
+                            <span class="badge bg-label-success"><i class="bx bx-check-circle me-1"></i>Done</span>
+                            break;
+                          case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled:
+                            <span class="badge bg-label-dark"><i class="bx bx-x-circle me-1"></i>Cancelled</span>
+                            break;
+                        }
+                      </td>
+                      @if (!isViewerOnly)
+                      {
+                        <td class="text-end">
+                          @if (t.Status != AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled)
+                          {
+                            <form asp-controller="Tasks" asp-action="UpdateMyTaskStatus" method="post" class="d-inline-flex align-items-center gap-1">
+                              @Html.AntiForgeryToken()
+                              <input type="hidden" name="ProjectId" value="@t.ProjectId" />
+                              <input type="hidden" name="TaskId" value="@t.TaskId" />
+                              <input type="hidden" name="ReturnUrl" value="@Context.Request.Path@Context.Request.QueryString" />
+                              <select name="NewStatus" class="form-select form-select-sm" style="width: auto;">
+                                <option value="ToDo" selected="@(t.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.ToDo)">To Do</option>
+                                <option value="InProgress" selected="@(t.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.InProgress)">In Progress</option>
+                                <option value="Blocked" selected="@(t.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.Blocked)">Blocked</option>
+                                <option value="Done" selected="@(t.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.Done)">Done</option>
+                              </select>
+                              <button type="submit" class="btn btn-sm btn-primary">Update</button>
+                            </form>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</div>

@@ -1,0 +1,168 @@
+@model AspnetCoreMvcFull.ViewModels.Reports.ReassignmentHistoryReportViewModel
+@{
+  ViewData["Title"] = "Reassignment History Report";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <a asp-action="Index" class="text-muted fw-light">Reports Hub</a> /
+          <span>Reassignment &amp; Mobility History Report</span>
+        </h4>
+        <p class="text-muted mb-0 small">
+          Generated: <strong>@Model.Metadata.GeneratedAtDisplay</strong> by <strong>@Model.Metadata.GeneratedBy</strong>
+          | Applied Filters: <code>@Model.Metadata.AppliedFiltersSummary</code>
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a asp-action="ExportReassignmentHistory"
+           asp-route-format="excel"
+           asp-route-employeeId="@Model.Filter.EmployeeId"
+           asp-route-projectId="@Model.Filter.ProjectId"
+           asp-route-performedById="@Model.Filter.PerformedById"
+           asp-route-operationType="@Model.Filter.OperationType"
+           asp-route-fromDate="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-toDate="@(Model.Filter.ToDate?.ToString("yyyy-MM-dd"))"
+           class="btn btn-sm btn-success">
+          <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+        </a>
+        <a asp-action="ExportReassignmentHistory"
+           asp-route-format="pdf"
+           asp-route-employeeId="@Model.Filter.EmployeeId"
+           asp-route-projectId="@Model.Filter.ProjectId"
+           asp-route-performedById="@Model.Filter.PerformedById"
+           asp-route-operationType="@Model.Filter.OperationType"
+           asp-route-fromDate="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-toDate="@(Model.Filter.ToDate?.ToString("yyyy-MM-dd"))"
+           class="btn btn-sm btn-danger">
+          <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="col-12 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <form asp-action="ReassignmentHistory" method="get" class="row g-3 align-items-end">
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Employee</label>
+            <select name="employeeId" class="form-select form-select-sm">
+              <option value="">All Employees</option>
+              @foreach (var e in Model.Employees)
+              {
+                <option value="@e.Value" selected="@e.Selected">@e.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Project</label>
+            <select name="projectId" class="form-select form-select-sm">
+              <option value="">All Projects</option>
+              @foreach (var p in Model.Projects)
+              {
+                <option value="@p.Value" selected="@p.Selected">@p.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Operation</label>
+            <select name="operationType" class="form-select form-select-sm">
+              <option value="">All Operations</option>
+              <option value="Move" selected="@(Model.Filter.OperationType == "Move")">Move (A → B)</option>
+              <option value="Add" selected="@(Model.Filter.OperationType == "Add")">Add (None → B)</option>
+              <option value="Remove" selected="@(Model.Filter.OperationType == "Remove")">Remove (A → None)</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Performed By</label>
+            <select name="performedById" class="form-select form-select-sm">
+              <option value="">All Operators</option>
+              @foreach (var op in Model.Operators)
+              {
+                <option value="@op.Value" selected="@op.Selected">@op.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Effective From</label>
+            <input type="date" name="fromDate" value="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+          </div>
+          <div class="col-md-2 col-6 d-flex gap-1">
+            <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+            <a asp-action="ReassignmentHistory" class="btn btn-sm btn-outline-secondary">Reset</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="col-12">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+        <h6 class="mb-0 fw-bold">Reassignment Ledger Results (@Model.Rows.Count Row(s))</h6>
+        <span class="badge bg-label-primary"><i class="bx bx-lock-alt me-1"></i>Append-Only</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Employee</th>
+                <th>Operation</th>
+                <th>From Project → To Project</th>
+                <th>New Role</th>
+                <th>Effective Date</th>
+                <th>Reason &amp; Tasks</th>
+                <th>Performed By</th>
+                <th>Recorded At</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (Model.Rows.Count == 0)
+              {
+                <tr>
+                  <td colspan="8" class="text-center py-5 text-muted">
+                    No reassignment records matched the selected filters.
+                  </td>
+                </tr>
+              }
+              else
+              {
+                @foreach (var r in Model.Rows)
+                {
+                  <tr>
+                    <td>
+                      <a asp-controller="Employees" asp-action="Details" asp-route-id="@r.EmployeeId" class="fw-bold text-body d-block">
+                        @r.EmployeeName
+                      </a>
+                      <small class="text-muted">@r.Department</small>
+                    </td>
+                    <td><span class="badge bg-label-primary">@r.Operation</span></td>
+                    <td class="small">
+                      <span class="text-secondary">@r.FromProject</span>
+                      <i class="bx bx-right-arrow-alt text-primary mx-1"></i>
+                      <span class="fw-bold text-primary">@r.ToProject</span>
+                    </td>
+                    <td><span class="badge bg-label-info">@r.NewRole</span></td>
+                    <td class="small fw-semibold">@r.EffectiveDate.ToString("yyyy-MM-dd")</td>
+                    <td class="small text-wrap" style="max-width: 280px;">
+                      <div>@r.Reason</div>
+                      <small class="text-muted">Tasks: @r.TasksHandling</small>
+                    </td>
+                    <td class="small fw-semibold">@r.PerformedByName</td>
+                    <td class="small text-muted">@r.RecordedAtDisplay</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

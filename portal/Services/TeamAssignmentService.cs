@@ -228,6 +228,23 @@ public class TeamAssignmentService : ITeamAssignmentService
             };
 
             createdAssignments.Add(assignment);
+
+            _context.Reassignments.Add(new Reassignment
+            {
+                UserId = req.UserId,
+                FromProjectId = null,
+                ToProjectId = projectId,
+                RoleOnNewProjectId = req.RoleOnProjectId,
+                EffectiveDate = req.StartDate,
+                Reason = requiresOverride && !string.IsNullOrWhiteSpace(adminOverrideReason)
+                    ? $"Team assignment with Admin override: {adminOverrideReason.Trim()}"
+                    : $"Assigned to project {project.Code} as {role.Name}.",
+                PerformedById = performedByUserId,
+                TasksHandling = TasksHandlingMode.Unassigned,
+                OpenTasksAffectedCount = 0,
+                AdminOverrideReason = requiresOverride ? adminOverrideReason?.Trim() : null,
+                CreatedAt = DateTime.UtcNow
+            });
         }
 
         _context.ProjectAssignments.AddRange(createdAssignments);
@@ -308,8 +325,26 @@ public class TeamAssignmentService : ITeamAssignmentService
         }
 
         // Soft-close assignment (NEVER hard delete)
+        var effectiveReason = string.IsNullOrWhiteSpace(reason)
+            ? $"Removed from project {assignment.Project.Code} team roster."
+            : (reason.Trim().Length < 10 ? $"{reason.Trim()} (Removed from {assignment.Project.Code})" : reason.Trim());
+
         assignment.EndDate = effectiveEndDate;
         assignment.RemovalReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+
+        _context.Reassignments.Add(new Reassignment
+        {
+            UserId = assignment.UserId,
+            FromProjectId = projectId,
+            ToProjectId = null,
+            RoleOnNewProjectId = null,
+            EffectiveDate = effectiveEndDate,
+            Reason = effectiveReason,
+            PerformedById = performedByUserId,
+            TasksHandling = TasksHandlingMode.Unassigned,
+            OpenTasksAffectedCount = 0,
+            CreatedAt = DateTime.UtcNow
+        });
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -429,6 +464,19 @@ public class TeamAssignmentService : ITeamAssignmentService
         };
 
         _context.ProjectAssignments.Add(assignment);
+        _context.Reassignments.Add(new Reassignment
+        {
+            UserId = leadUserId,
+            FromProjectId = null,
+            ToProjectId = projectId,
+            RoleOnNewProjectId = leadRole.Id,
+            EffectiveDate = startDate,
+            Reason = "Assigned as designated Project Lead upon project initialization.",
+            PerformedById = performedByUserId,
+            TasksHandling = TasksHandlingMode.Unassigned,
+            OpenTasksAffectedCount = 0,
+            CreatedAt = DateTime.UtcNow
+        });
         await _context.SaveChangesAsync(cancellationToken);
     }
 
@@ -459,6 +507,20 @@ public class TeamAssignmentService : ITeamAssignmentService
                 var closeDate = today < oldLeadAssignment.StartDate ? oldLeadAssignment.StartDate : today;
                 oldLeadAssignment.EndDate = closeDate;
                 oldLeadAssignment.RemovalReason = "Project Lead transferred to another user.";
+
+                _context.Reassignments.Add(new Reassignment
+                {
+                    UserId = oldLeadUserId,
+                    FromProjectId = projectId,
+                    ToProjectId = null,
+                    RoleOnNewProjectId = null,
+                    EffectiveDate = closeDate,
+                    Reason = "Project Lead transferred to another user; previous lead stepped off team.",
+                    PerformedById = performedByUserId,
+                    TasksHandling = TasksHandlingMode.Unassigned,
+                    OpenTasksAffectedCount = 0,
+                    CreatedAt = DateTime.UtcNow
+                });
             }
             else
             {
@@ -493,6 +555,20 @@ public class TeamAssignmentService : ITeamAssignmentService
                 StartDate = today,
                 EndDate = null,
                 CreatedById = performedByUserId,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            _context.Reassignments.Add(new Reassignment
+            {
+                UserId = newLeadUserId,
+                FromProjectId = null,
+                ToProjectId = projectId,
+                RoleOnNewProjectId = leadRole.Id,
+                EffectiveDate = today,
+                Reason = "Appointed as new Project Lead on project.",
+                PerformedById = performedByUserId,
+                TasksHandling = TasksHandlingMode.Unassigned,
+                OpenTasksAffectedCount = 0,
                 CreatedAt = DateTime.UtcNow
             });
         }

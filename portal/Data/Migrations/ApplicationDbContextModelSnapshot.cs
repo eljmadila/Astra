@@ -294,6 +294,48 @@ namespace AspnetCoreMvcFull.Data.Migrations
                     b.ToTable("email_outbox", (string)null);
                 });
 
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.Milestone", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Completed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("CompletedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("IX_milestones_ProjectId");
+
+                    b.ToTable("milestones", (string)null);
+                });
+
             modelBuilder.Entity("AspnetCoreMvcFull.Entities.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -450,6 +492,12 @@ namespace AspnetCoreMvcFull.Data.Migrations
                     b.Property<int>("RoleOnProjectId")
                         .HasColumnType("int");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
@@ -516,6 +564,180 @@ namespace AspnetCoreMvcFull.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("project_roles", (string)null);
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.ProgressUpdate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedById")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsAutomated")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ProgressModeAtTime")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProgressPercent")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StatusAtTime")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("ProjectId", "CreatedAt")
+                        .HasDatabaseName("IX_progress_updates_ProjectId_CreatedAt");
+
+                    b.ToTable("progress_updates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_progress_updates_percent", "[ProgressPercent] >= 0 AND [ProgressPercent] <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.ProjectTask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AssigneeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsFlaggedFromReassignment")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("IX_tasks_ProjectId");
+
+                    b.HasIndex("AssigneeId", "Status")
+                        .HasDatabaseName("IX_tasks_AssigneeId_Status");
+
+                    b.ToTable("tasks", (string)null);
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.Reassignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AdminOverrideReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("FromProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OpenTasksAffectedCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PerformedById")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("RoleOnNewProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TasksHandling")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("ToProjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromProjectId");
+
+                    b.HasIndex("PerformedById");
+
+                    b.HasIndex("RoleOnNewProjectId");
+
+                    b.HasIndex("ToProjectId");
+
+                    b.HasIndex("UserId", "EffectiveDate")
+                        .HasDatabaseName("IX_reassignments_UserId_EffectiveDate");
+
+                    b.ToTable("reassignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_reassignments_from_ne_to", "[FromProjectId] IS NULL OR [ToProjectId] IS NULL OR [FromProjectId] <> [ToProjectId]");
+
+                            t.HasCheckConstraint("CK_reassignments_from_or_to", "[FromProjectId] IS NOT NULL OR [ToProjectId] IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
@@ -631,6 +853,17 @@ namespace AspnetCoreMvcFull.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.Milestone", b =>
+                {
+                    b.HasOne("AspnetCoreMvcFull.Entities.Project", "Project")
+                        .WithMany("Milestones")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("AspnetCoreMvcFull.Entities.Notification", b =>
                 {
                     b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "User")
@@ -715,6 +948,83 @@ namespace AspnetCoreMvcFull.Data.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.ProgressUpdate", b =>
+                {
+                    b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.Project", "Project")
+                        .WithMany("ProgressUpdates")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.ProjectTask", b =>
+                {
+                    b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssigneeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.Project", "Project")
+                        .WithMany("Tasks")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignee");
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.Reassignment", b =>
+                {
+                    b.HasOne("AspnetCoreMvcFull.Entities.Project", "FromProject")
+                        .WithMany()
+                        .HasForeignKey("FromProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "PerformedBy")
+                        .WithMany()
+                        .HasForeignKey("PerformedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.ProjectRole", "RoleOnNewProject")
+                        .WithMany()
+                        .HasForeignKey("RoleOnNewProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.Project", "ToProject")
+                        .WithMany()
+                        .HasForeignKey("ToProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FromProject");
+
+                    b.Navigation("PerformedBy");
+
+                    b.Navigation("RoleOnNewProject");
+
+                    b.Navigation("ToProject");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.HasOne("AspnetCoreMvcFull.Entities.ApplicationRole", null)
@@ -773,9 +1083,15 @@ namespace AspnetCoreMvcFull.Data.Migrations
 
             modelBuilder.Entity("AspnetCoreMvcFull.Entities.Project", b =>
                 {
+                    b.Navigation("Milestones");
+
+                    b.Navigation("ProgressUpdates");
+
                     b.Navigation("ProjectAssignments");
 
                     b.Navigation("ProjectClients");
+
+                    b.Navigation("Tasks");
                 });
 #pragma warning restore 612, 618
         }

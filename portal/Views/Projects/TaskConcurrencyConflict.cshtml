@@ -1,0 +1,89 @@
+@model AspnetCoreMvcFull.ViewModels.Projects.TaskConcurrencyConflictViewModel
+@{
+  ViewData["Title"] = $"Task Concurrency Conflict — {Model.ProjectCode}";
+}
+
+<div class="row justify-content-center">
+  <div class="col-lg-10 col-12">
+    <div class="alert alert-warning d-flex align-items-center mb-4" role="alert">
+      <i class="bx bx-error-alt fs-2 me-3"></i>
+      <div>
+        <h5 class="alert-heading fw-bold mb-1">Concurrent Edit Detected on Task</h5>
+        <p class="mb-0 small">
+          Another user modified this task on <strong>@Model.ProjectCode — @Model.ProjectName</strong> while you were editing it.
+          Review the differences below and choose whether to reload the latest database version or overwrite with your changes.
+        </p>
+      </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-header bg-light py-3">
+        <h6 class="mb-0 fw-bold">Side-by-Side Comparison</h6>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-bordered mb-0 align-middle">
+            <thead class="table-light">
+              <tr>
+                <th style="width: 20%;">Field</th>
+                <th style="width: 40%;">Current Database Version</th>
+                <th style="width: 40%;">Your Submitted Changes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="fw-semibold">Title</td>
+                <td>@Model.DatabaseRecord.Title</td>
+                <td class="@(Model.DatabaseRecord.Title != Model.SubmittedModel.Title ? "bg-label-warning fw-bold" : "")">
+                  @Model.SubmittedModel.Title
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">Description</td>
+                <td>@(Model.DatabaseRecord.Description ?? "-")</td>
+                <td class="@(Model.DatabaseRecord.Description != Model.SubmittedModel.Description ? "bg-label-warning fw-bold" : "")">
+                  @(Model.SubmittedModel.Description ?? "-")
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">Status</td>
+                <td><span class="badge bg-label-primary">@Model.DatabaseRecord.Status</span></td>
+                <td class="@(Model.DatabaseRecord.Status != Model.SubmittedModel.Status ? "bg-label-warning fw-bold" : "")">
+                  <span class="badge bg-primary">@Model.SubmittedModel.Status</span>
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">Due Date</td>
+                <td>@Model.DatabaseRecord.DueDate.ToString("MMM dd, yyyy")</td>
+                <td class="@(Model.DatabaseRecord.DueDate != Model.SubmittedModel.DueDate ? "bg-label-warning fw-bold" : "")">
+                  @Model.SubmittedModel.DueDate.ToString("MMM dd, yyyy")
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <a asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" asp-route-tab="tasks"
+           class="btn btn-outline-secondary">
+          <i class="bx bx-refresh me-1"></i> Discard My Edits &amp; Reload Latest
+        </a>
+
+        <form asp-controller="Projects" asp-action="SaveTask" method="post" class="d-inline">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="TaskId" value="@Model.TaskId" />
+          <input type="hidden" name="ProjectId" value="@Model.ProjectId" />
+          <input type="hidden" name="Title" value="@Model.SubmittedModel.Title" />
+          <input type="hidden" name="Description" value="@Model.SubmittedModel.Description" />
+          <input type="hidden" name="AssigneeId" value="@Model.SubmittedModel.AssigneeId" />
+          <input type="hidden" name="DueDate" value="@Model.SubmittedModel.DueDate.ToString("yyyy-MM-dd")" />
+          <input type="hidden" name="Status" value="@Model.SubmittedModel.Status" />
+          <input type="hidden" name="ForceOverwriteConcurrency" value="true" />
+          <button type="submit" class="btn btn-warning">
+            <i class="bx bx-check-double me-1"></i> Overwrite with My Changes
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>

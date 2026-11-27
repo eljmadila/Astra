@@ -1,0 +1,174 @@
+@model AspnetCoreMvcFull.ViewModels.Reports.TeamAllocationReportViewModel
+@{
+  ViewData["Title"] = "Team Allocation Report";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <a asp-action="Index" class="text-muted fw-light">Reports Hub</a> /
+          <span>Team Allocation &amp; Roster Report</span>
+        </h4>
+        <p class="text-muted mb-0 small">
+          Generated: <strong>@Model.Metadata.GeneratedAtDisplay</strong> by <strong>@Model.Metadata.GeneratedBy</strong>
+          | Applied Filters: <code>@Model.Metadata.AppliedFiltersSummary</code>
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a asp-action="ExportTeamAllocation"
+           asp-route-format="excel"
+           asp-route-projectId="@Model.Filter.ProjectId"
+           asp-route-employeeId="@Model.Filter.EmployeeId"
+           asp-route-roleId="@Model.Filter.RoleId"
+           asp-route-activeOnly="@Model.Filter.ActiveOnly"
+           asp-route-fromDate="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-toDate="@(Model.Filter.ToDate?.ToString("yyyy-MM-dd"))"
+           class="btn btn-sm btn-success">
+          <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+        </a>
+        <a asp-action="ExportTeamAllocation"
+           asp-route-format="pdf"
+           asp-route-projectId="@Model.Filter.ProjectId"
+           asp-route-employeeId="@Model.Filter.EmployeeId"
+           asp-route-roleId="@Model.Filter.RoleId"
+           asp-route-activeOnly="@Model.Filter.ActiveOnly"
+           asp-route-fromDate="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-toDate="@(Model.Filter.ToDate?.ToString("yyyy-MM-dd"))"
+           class="btn btn-sm btn-danger">
+          <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="col-12 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <form asp-action="TeamAllocation" method="get" class="row g-3 align-items-end">
+          <div class="col-md-3 col-6">
+            <label class="form-label small fw-semibold">Project</label>
+            <select name="projectId" class="form-select form-select-sm">
+              <option value="">All Projects</option>
+              @foreach (var p in Model.Projects)
+              {
+                <option value="@p.Value" selected="@p.Selected">@p.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-3 col-6">
+            <label class="form-label small fw-semibold">Employee</label>
+            <select name="employeeId" class="form-select form-select-sm">
+              <option value="">All Employees</option>
+              @foreach (var e in Model.Employees)
+              {
+                <option value="@e.Value" selected="@e.Selected">@e.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Project Role</label>
+            <select name="roleId" class="form-select form-select-sm">
+              <option value="">All Roles</option>
+              @foreach (var r in Model.Roles)
+              {
+                <option value="@r.Value" selected="@r.Selected">@r.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">From Date</label>
+            <input type="date" name="fromDate" value="@(Model.Filter.FromDate?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+          </div>
+          <div class="col-md-2 col-12">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="activeOnly" value="true" id="activeOnlyCheck"
+                     checked="@Model.Filter.ActiveOnly" />
+              <label class="form-check-label small" for="activeOnlyCheck">Active Only</label>
+            </div>
+            <div class="d-flex gap-1">
+              <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+              <a asp-action="TeamAllocation" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table -->
+  <div class="col-12">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+        <h6 class="mb-0 fw-bold">Team Allocation Results (@Model.Rows.Count Row(s))</h6>
+        <div class="d-flex gap-2">
+          <span class="badge bg-label-success">@Model.ActiveAllocationsCount Active</span>
+          <span class="badge bg-label-secondary">@Model.HistoricalAllocationsCount Historical</span>
+        </div>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Project</th>
+                <th>Employee</th>
+                <th>Department</th>
+                <th>Role on Project</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (Model.Rows.Count == 0)
+              {
+                <tr>
+                  <td colspan="7" class="text-center py-5 text-muted">
+                    No team allocations matched the selected filters.
+                  </td>
+                </tr>
+              }
+              else
+              {
+                @foreach (var r in Model.Rows)
+                {
+                  <tr>
+                    <td>
+                      <a asp-controller="Projects" asp-action="Details" asp-route-id="@r.ProjectId" asp-route-tab="team"
+                         class="font-monospace fw-bold text-primary d-block">
+                        @r.ProjectCode
+                      </a>
+                      <small class="text-muted">@r.ProjectName</small>
+                    </td>
+                    <td>
+                      <a asp-controller="Employees" asp-action="Details" asp-route-id="@r.EmployeeId" class="fw-semibold text-body">
+                        @r.EmployeeName
+                      </a>
+                    </td>
+                    <td class="small">@r.Department</td>
+                    <td><span class="badge bg-label-primary">@r.RoleOnProject</span></td>
+                    <td class="small fw-semibold">@r.StartDate.ToString("yyyy-MM-dd")</td>
+                    <td class="small">@(r.EndDate?.ToString("yyyy-MM-dd") ?? "Present")</td>
+                    <td>
+                      @if (r.IsActive)
+                      {
+                        <span class="badge bg-label-success">Active</span>
+                      }
+                      else
+                      {
+                        <span class="badge bg-label-secondary">Past</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

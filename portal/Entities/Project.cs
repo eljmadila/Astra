@@ -50,6 +50,9 @@ public class Project
     // Navigation properties
     public ICollection<ProjectClient> ProjectClients { get; set; } = new List<ProjectClient>();
     public ICollection<ProjectAssignment> ProjectAssignments { get; set; } = new List<ProjectAssignment>();
+    public ICollection<Milestone> Milestones { get; set; } = new List<Milestone>();
+    public ICollection<ProjectTask> Tasks { get; set; } = new List<ProjectTask>();
+    public ICollection<ProgressUpdate> ProgressUpdates { get; set; } = new List<ProgressUpdate>();
 
     // Derived helpers (computed in memory, not stored in DB)
     [NotMapped]

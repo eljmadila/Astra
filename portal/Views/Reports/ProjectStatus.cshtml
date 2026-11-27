@@ -1,0 +1,199 @@
+@model AspnetCoreMvcFull.ViewModels.Reports.ProjectStatusReportViewModel
+@{
+  ViewData["Title"] = "Project Status & Health Report";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <a asp-action="Index" class="text-muted fw-light">Reports Hub</a> /
+          <span>Project Status &amp; Health Report</span>
+        </h4>
+        <p class="text-muted mb-0 small">
+          Generated: <strong>@Model.Metadata.GeneratedAtDisplay</strong> by <strong>@Model.Metadata.GeneratedBy</strong>
+          | Applied Filters: <code>@Model.Metadata.AppliedFiltersSummary</code>
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a asp-action="ExportProjectStatus"
+           asp-route-format="excel"
+           asp-route-status="@Model.Filter.Status"
+           asp-route-priority="@Model.Filter.Priority"
+           asp-route-clientId="@Model.Filter.ClientId"
+           asp-route-leadId="@Model.Filter.LeadId"
+           asp-route-healthFilter="@Model.Filter.HealthFilter"
+           asp-route-includeArchived="@Model.Filter.IncludeArchived"
+           class="btn btn-sm btn-success">
+          <i class="bx bx-spreadsheet me-1"></i> Export Excel (.xlsx)
+        </a>
+        <a asp-action="ExportProjectStatus"
+           asp-route-format="pdf"
+           asp-route-status="@Model.Filter.Status"
+           asp-route-priority="@Model.Filter.Priority"
+           asp-route-clientId="@Model.Filter.ClientId"
+           asp-route-leadId="@Model.Filter.LeadId"
+           asp-route-healthFilter="@Model.Filter.HealthFilter"
+           asp-route-includeArchived="@Model.Filter.IncludeArchived"
+           class="btn btn-sm btn-danger">
+          <i class="bx bxs-file-pdf me-1"></i> Export PDF (.pdf)
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="col-12 mb-4">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <form asp-action="ProjectStatus" method="get" class="row g-3 align-items-end">
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Status</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">All Statuses</option>
+              @foreach (var s in Enum.GetValues<AspnetCoreMvcFull.Entities.ProjectStatus>())
+              {
+                <option value="@s" selected="@(Model.Filter.Status == s)">@s</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Priority</label>
+            <select name="priority" class="form-select form-select-sm">
+              <option value="">All Priorities</option>
+              @foreach (var p in Enum.GetValues<AspnetCoreMvcFull.Entities.ProjectPriority>())
+              {
+                <option value="@p" selected="@(Model.Filter.Priority == p)">@p</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Client</label>
+            <select name="clientId" class="form-select form-select-sm">
+              <option value="">All Clients</option>
+              @foreach (var c in Model.Clients)
+              {
+                <option value="@c.Value" selected="@c.Selected">@c.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Project Lead</label>
+            <select name="leadId" class="form-select form-select-sm">
+              <option value="">All Leads</option>
+              @foreach (var l in Model.Leads)
+              {
+                <option value="@l.Value" selected="@l.Selected">@l.Text</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="form-label small fw-semibold">Health Flag</label>
+            <select name="healthFilter" class="form-select form-select-sm">
+              <option value="">All Projects</option>
+              <option value="Overdue" selected="@(Model.Filter.HealthFilter == "Overdue")">Overdue Only</option>
+              <option value="AtRisk" selected="@(Model.Filter.HealthFilter == "AtRisk")">At-Risk Only</option>
+              <option value="OnTrack" selected="@(Model.Filter.HealthFilter == "OnTrack")">On Track Only</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-6">
+            <div class="form-check mb-2">
+              <input class="form-check-input" type="checkbox" name="includeArchived" value="true" id="incArchCheck"
+                     checked="@Model.Filter.IncludeArchived" />
+              <label class="form-check-label small" for="incArchCheck">Include Archived</label>
+            </div>
+            <div class="d-flex gap-1">
+              <button type="submit" class="btn btn-sm btn-primary w-100">Filter</button>
+              <a asp-action="ProjectStatus" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report Table -->
+  <div class="col-12">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+        <h6 class="mb-0 fw-bold">Project Status Results (@Model.Rows.Count Row(s))</h6>
+        <div class="d-flex gap-2">
+          <span class="badge bg-label-danger">@Model.OverdueCount Overdue</span>
+          <span class="badge bg-label-warning text-dark">@Model.AtRiskCount At Risk</span>
+          <span class="badge bg-label-success">@Model.CompletedCount Completed</span>
+        </div>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Code &amp; Name</th>
+                <th>Client(s)</th>
+                <th>Lead</th>
+                <th>Status</th>
+                <th>Priority</th>
+                <th>Progress</th>
+                <th>Dates (Start / End)</th>
+                <th>Overdue &amp; At-Risk Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (Model.Rows.Count == 0)
+              {
+                <tr>
+                  <td colspan="8" class="text-center py-5 text-muted">
+                    No projects matched the selected report filters.
+                  </td>
+                </tr>
+              }
+              else
+              {
+                @foreach (var r in Model.Rows)
+                {
+                  <tr>
+                    <td>
+                      <a asp-controller="Projects" asp-action="Details" asp-route-id="@r.ProjectId" class="font-monospace fw-bold text-primary d-block">
+                        @r.Code
+                      </a>
+                      <span class="small fw-semibold">@r.Name</span>
+                    </td>
+                    <td class="small">@r.Clients</td>
+                    <td class="small fw-semibold">@r.LeadName</td>
+                    <td><span class="badge bg-label-primary">@r.Status</span></td>
+                    <td><span class="badge bg-label-secondary">@r.Priority</span></td>
+                    <td><span class="fw-bold">@r.ProgressPercent%</span></td>
+                    <td class="small">
+                      <div>Start: @r.StartDate.ToString("yyyy-MM-dd")</div>
+                      <div>Plan End: @r.PlannedEndDate.ToString("yyyy-MM-dd")</div>
+                      @if (r.ActualEndDate.HasValue)
+                      {
+                        <div class="text-success">Actual: @r.ActualEndDate.Value.ToString("yyyy-MM-dd")</div>
+                      }
+                    </td>
+                    <td class="text-wrap" style="max-width: 280px;">
+                      @if (!r.IsOverdue && !r.IsAtRisk)
+                      {
+                        <span class="badge bg-label-success">On Track</span>
+                      }
+                      @if (r.IsOverdue)
+                      {
+                        <span class="badge bg-danger me-1">Overdue (@r.DaysOverdue d)</span>
+                      }
+                      @if (r.IsAtRisk)
+                      {
+                        <span class="badge bg-warning text-dark">At Risk</span>
+                        <small class="text-muted d-block mt-1">@r.AtRiskDetails</small>
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

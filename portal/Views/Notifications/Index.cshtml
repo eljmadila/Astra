@@ -1,0 +1,238 @@
+@model AspnetCoreMvcFull.ViewModels.Notifications.NotificationsIndexViewModel
+@{
+  ViewData["Title"] = "Notifications & Email Outbox";
+  bool isNotificationsTab = Model.ActiveTab != "outbox";
+  bool isOutboxTab = Model.ActiveTab == "outbox";
+}
+
+<div class="row">
+  <div class="col-12 mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">
+          <i class="bx bx-bell text-primary me-1"></i> Notifications &amp; Transactional Outbox
+        </h4>
+        <p class="text-muted mb-0 small">
+          In-app alerts for project assignments and transfers, plus the transactional email outbox inspector.
+        </p>
+      </div>
+      @if (Model.UnreadCount > 0)
+      {
+        <form asp-action="MarkAllRead" method="post" class="d-inline">
+          @Html.AntiForgeryToken()
+          <button type="submit" class="btn btn-sm btn-outline-primary">
+            <i class="bx bx-envelope-open me-1"></i> Mark All (@Model.UnreadCount) as Read
+          </button>
+        </form>
+      }
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="nav-align-top mb-4">
+      <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item">
+          <a class="nav-link @(isNotificationsTab ? "active" : "") fw-semibold"
+             asp-action="Index" asp-route-tab="notifications">
+            <i class="bx bx-bell me-1"></i> My In-App Notifications
+            @if (Model.UnreadCount > 0)
+            {
+              <span class="badge bg-danger ms-1">@Model.UnreadCount Unread</span>
+            }
+          </a>
+        </li>
+        @if (Model.CanViewOutbox)
+        {
+          <li class="nav-item">
+            <a class="nav-link @(isOutboxTab ? "active" : "") fw-semibold"
+               asp-action="Index" asp-route-tab="outbox">
+              <i class="bx bx-mail-send me-1"></i> Dev Email Outbox
+              <span class="badge bg-label-info ms-1">@Model.EmailOutboxItems.Count</span>
+            </a>
+          </li>
+        }
+      </ul>
+
+      <div class="tab-content bg-transparent p-0 pt-3">
+        @if (isNotificationsTab)
+        {
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+              <div>
+                <h6 class="mb-0 fw-bold">Your Notification Feed</h6>
+                <small class="text-muted">Showing @(Model.UnreadOnly ? "unread" : "all recent") notifications.</small>
+              </div>
+              <div class="d-flex gap-2">
+                @if (Model.UnreadOnly)
+                {
+                  <a asp-action="Index" asp-route-unreadOnly="false" class="btn btn-sm btn-outline-secondary">
+                    Show All
+                  </a>
+                }
+                else
+                {
+                  <a asp-action="Index" asp-route-unreadOnly="true" class="btn btn-sm btn-outline-primary">
+                    Unread Only (@Model.UnreadCount)
+                  </a>
+                }
+              </div>
+            </div>
+            <div class="card-body p-0">
+              @if (Model.Notifications.Count == 0)
+              {
+                <div class="text-center py-5 text-muted">
+                  <i class="bx bx-bell-off fs-1 d-block mb-2"></i>
+                  <span class="fw-semibold d-block">No notifications to display.</span>
+                </div>
+              }
+              else
+              {
+                <ul class="list-group list-group-flush">
+                  @foreach (var n in Model.Notifications)
+                  {
+                    <li class="list-group-item d-flex justify-content-between align-items-start py-3 @(!n.IsRead ? "bg-label-primary bg-opacity-10" : "")">
+                      <div class="d-flex align-items-start gap-3">
+                        <div class="avatar avatar-sm mt-1">
+                          <span class="avatar-initial rounded-circle @(!n.IsRead ? "bg-primary" : "bg-label-secondary")">
+                            <i class="bx bx-transfer-alt"></i>
+                          </span>
+                        </div>
+                        <div>
+                          <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="fw-bold text-body">@n.Title</span>
+                            @if (!n.IsRead)
+                            {
+                              <span class="badge bg-primary font-size-xs">Unread</span>
+                            }
+                            <small class="text-muted">@n.CreatedAt.ToString("MMM dd, yyyy HH:mm") UTC</small>
+                          </div>
+                          <p class="mb-1 small text-secondary">@n.Body</p>
+                          @if (!string.IsNullOrWhiteSpace(n.Link))
+                          {
+                            <a href="@n.Link" class="small fw-semibold text-primary">
+                              <i class="bx bx-link-external me-1"></i> Open Related Record
+                            </a>
+                          }
+                        </div>
+                      </div>
+                      @if (!n.IsRead)
+                      {
+                        <form asp-action="MarkRead" asp-route-id="@n.Id" method="post" class="ms-2">
+                          @Html.AntiForgeryToken()
+                          <button type="submit" class="btn btn-sm btn-outline-secondary" title="Mark as read">
+                            <i class="bx bx-check"></i> Mark Read
+                          </button>
+                        </form>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+        }
+        else if (isOutboxTab && Model.CanViewOutbox)
+        {
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+              <div>
+                <h6 class="mb-0 fw-bold">Transactional Email Outbox (Development Inspector)</h6>
+                <small class="text-muted">
+                  Emails are staged inside the business transaction and dispatched asynchronously so SMTP failures never roll back reassignments.
+                </small>
+              </div>
+              <div class="d-flex gap-1">
+                <a asp-action="Index" asp-route-tab="outbox" class="btn btn-sm @(Model.OutboxStatusFilter == null ? "btn-primary" : "btn-outline-secondary")">All</a>
+                <a asp-action="Index" asp-route-tab="outbox" asp-route-outboxStatus="Sent" class="btn btn-sm @(Model.OutboxStatusFilter == AspnetCoreMvcFull.Entities.OutboxStatus.Sent ? "btn-success" : "btn-outline-success")">Sent</a>
+                <a asp-action="Index" asp-route-tab="outbox" asp-route-outboxStatus="Pending" class="btn btn-sm @(Model.OutboxStatusFilter == AspnetCoreMvcFull.Entities.OutboxStatus.Pending ? "btn-warning" : "btn-outline-warning")">Pending</a>
+                <a asp-action="Index" asp-route-tab="outbox" asp-route-outboxStatus="Failed" class="btn btn-sm @(Model.OutboxStatusFilter == AspnetCoreMvcFull.Entities.OutboxStatus.Failed ? "btn-danger" : "btn-outline-danger")">Failed</a>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive text-nowrap">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>ID</th>
+                      <th>Recipient</th>
+                      <th>Subject</th>
+                      <th>Status</th>
+                      <th>Attempts</th>
+                      <th>Created / Sent (UTC)</th>
+                      <th class="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @if (Model.EmailOutboxItems.Count == 0)
+                    {
+                      <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                          No email outbox records found.
+                        </td>
+                      </tr>
+                    }
+                    else
+                    {
+                      @foreach (var mail in Model.EmailOutboxItems)
+                      {
+                        <tr>
+                          <td class="font-monospace small">#@mail.Id</td>
+                          <td class="fw-semibold small">@mail.ToAddress</td>
+                          <td class="small text-wrap" style="max-width: 300px;">
+                            <div class="fw-semibold">@mail.Subject</div>
+                            @if (!string.IsNullOrWhiteSpace(mail.LastError))
+                            {
+                              <small class="text-danger d-block">Error: @mail.LastError</small>
+                            }
+                          </td>
+                          <td>
+                            @switch (mail.Status)
+                            {
+                              case AspnetCoreMvcFull.Entities.OutboxStatus.Sent:
+                                <span class="badge bg-label-success">Sent</span>
+                                break;
+                              case AspnetCoreMvcFull.Entities.OutboxStatus.Pending:
+                                <span class="badge bg-label-warning">Pending</span>
+                                break;
+                              case AspnetCoreMvcFull.Entities.OutboxStatus.Failed:
+                                <span class="badge bg-label-danger">Failed</span>
+                                break;
+                            }
+                          </td>
+                          <td><span class="badge bg-label-secondary">@mail.Attempts</span></td>
+                          <td class="small text-muted">
+                            <div>Queued: @mail.CreatedAt.ToString("MMM dd, HH:mm:ss")</div>
+                            @if (mail.SentAt.HasValue)
+                            {
+                              <div class="text-success">Sent: @mail.SentAt.Value.ToString("MMM dd, HH:mm:ss")</div>
+                            }
+                          </td>
+                          <td class="text-end">
+                            @if (mail.Status != AspnetCoreMvcFull.Entities.OutboxStatus.Sent)
+                            {
+                              <form asp-action="RetryOutbox" asp-route-id="@mail.Id" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                  <i class="bx bx-refresh me-1"></i> Retry
+                                </button>
+                              </form>
+                            }
+                            else
+                            {
+                              <span class="text-muted small"><i class="bx bx-check-double text-success"></i> Delivered</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>
+

@@ -321,91 +321,91 @@ Every move of a person between projects goes through one controlled action and i
 ## Tasks
 
 ### 1. Database
-- [ ] Migration for `reassignments` (append-only): user, from project (nullable), to project (nullable), effective date, reason, performed by, tasks handling (Unassigned or Kept), created at
-- [ ] CHECK: at least one of from/to is present; if both, from and to differ
-- [ ] Index: `reassignments(user_id, effective_date)`
-- [ ] No UPDATE or DELETE path for `reassignments` in the code
+- [x] Migration for `reassignments` (append-only): user, from project (nullable), to project (nullable), effective date, reason, performed by, tasks handling (Unassigned or Kept), created at
+- [x] CHECK: at least one of from/to is present; if both, from and to differ
+- [x] Index: `reassignments(user_id, effective_date)`
+- [x] No UPDATE or DELETE path for `reassignments` in the code
 - [x] Tighten `audit_logs` at the DB level: the app login has INSERT and SELECT only (trigger or permission denies UPDATE and DELETE); document in `docs/SECURITY.md` and `docs/TECHNICAL_SETUP.md` *(Completed in Phase 1 via `TR_AuditLogs_PreventModification` & `docs/SECURITY.md`)*
 
 ### 2. Reassignment service (the only way to move people)
-- [ ] One application service handles all three operations: **Move** (A to B), **Add** (none to B), **Remove** (A to none)
-- [ ] Inputs: employee, from project, to project, effective date, reason (required, at least 10 characters), role on the new project (required when there is a destination)
-- [ ] "Performed by" always comes from the session, never from user input
-- [ ] **One database transaction** does all of: validate, close the old assignment (end date = effective date), open the new one (start date = effective date), insert the reassignment record, write the audit entry, queue notifications. If any step fails, nothing is saved
-- [ ] Remove all direct "edit assignment" paths that could move someone silently (Week 3's add/remove stays for single-project actions but must also write through consistent rules)
+- [x] One application service handles all three operations: **Move** (A to B), **Add** (none to B), **Remove** (A to none)
+- [x] Inputs: employee, from project, to project, effective date, reason (required, at least 10 characters), role on the new project (required when there is a destination)
+- [x] "Performed by" always comes from the session, never from user input
+- [x] **One database transaction** does all of: validate, close the old assignment (end date = effective date), open the new one (start date = effective date), insert the reassignment record, write the audit entry, queue notifications. If any step fails, nothing is saved
+- [x] Remove all direct "edit assignment" paths that could move someone silently (Week 3's add/remove stays for single-project actions but must also write through consistent rules)
 
 ### 3. Validation rules
-- [ ] Employee must have an active assignment on the source project at the effective date
-- [ ] Employee must not already be actively assigned to the destination project
-- [ ] Source and destination must differ
-- [ ] Effective date cannot be before the old assignment's start date
-- [ ] Backdating: up to 30 days for Managers, unlimited for Admin (configurable)
-- [ ] Future-dated moves allowed; views treat "current" as `start_date <= today AND (end_date IS NULL OR end_date > today)`
-- [ ] Employee and both projects must be active and not archived; Completed or Cancelled destinations need an Admin override with a reason
-- [ ] If the employee is the source project's lead, block until a new lead is chosen, with a clear message
-- [ ] Open tasks on the source project: show the count and require a choice (unassign them, or keep them assigned and flagged); default is unassign; record the choice. Tasks arrive in Week 5, so build the hook now and test it with a stub task source
-- [ ] Concurrency-safe: two simultaneous reassignments of the same employee cannot corrupt data (isolation level and row version checks)
+- [x] Employee must have an active assignment on the source project at the effective date
+- [x] Employee must not already be actively assigned to the destination project
+- [x] Source and destination must differ
+- [x] Effective date cannot be before the old assignment's start date
+- [x] Backdating: up to 30 days for Managers, unlimited for Admin (configurable)
+- [x] Future-dated moves allowed; views treat "current" as `start_date <= today AND (end_date IS NULL OR end_date > today)`
+- [x] Employee and both projects must be active and not archived; Completed or Cancelled destinations need an Admin override with a reason
+- [x] If the employee is the source project's lead, block until a new lead is chosen, with a clear message
+- [x] Open tasks on the source project: show the count and require a choice (unassign them, or keep them assigned and flagged); default is unassign; record the choice. Tasks arrive in Week 5, so build the hook now and test it with a stub task source
+- [x] Concurrency-safe: two simultaneous reassignments of the same employee cannot corrupt data (isolation level and row version checks)
 
 ### 4. Permissions (server-enforced)
-- [ ] Admin: any reassignment
-- [ ] Manager: only moves out of and into projects they lead
-- [ ] Moving someone out of a project the Manager does not lead requires Admin
-- [ ] Employee and Viewer cannot reassign (Viewer can see history)
-- [ ] Unauthorized attempts return 403 or 404 and change no data
+- [x] Admin: any reassignment
+- [x] Manager: only moves out of and into projects they lead
+- [x] Moving someone out of a project the Manager does not lead requires Admin
+- [x] Employee and Viewer cannot reassign (Viewer can see history)
+- [x] Unauthorized attempts return 403 or 404 and change no data
 
 ### 5. Reassignment UI (guided flow)
-- [ ] Wizard: select employee, see their current projects, choose operation and destination, effective date, reason, role, review summary, confirm
-- [ ] Warnings shown before confirm (lead block, open tasks, backdating limit)
-- [ ] Optional notify checkbox, default on
-- [ ] Only show actions the user is allowed to perform
-- [ ] Entry points: employee profile, project Team tab, and a global Reassign page
+- [x] Wizard: select employee, see their current projects, choose operation and destination, effective date, reason, role, review summary, confirm
+- [x] Warnings shown before confirm (lead block, open tasks, backdating limit)
+- [x] Optional notify checkbox, default on
+- [x] Only show actions the user is allowed to perform
+- [x] Entry points: employee profile, project Team tab, and a global Reassign page
 
 ### 6. Notifications
-- [ ] `INotificationService` with an outbox so email failure never fails the reassignment
-- [ ] In-app notification (bell with unread count, list page, mark as read)
-- [ ] Recipients: the employee, the old lead and the new lead
-- [ ] Email sender via `IEmailSender`, with retry and failure tracking in `email_outbox`; dev mode shows messages in a local outbox view
+- [x] `INotificationService` with an outbox so email failure never fails the reassignment
+- [x] In-app notification (bell with unread count, list page, mark as read)
+- [x] Recipients: the employee, the old lead and the new lead
+- [x] Email sender via `IEmailSender`, with retry and failure tracking in `email_outbox`; dev mode shows messages in a local outbox view
 
 ### 7. History views
-- [ ] Per project: all moves in and out (Reassignments tab)
-- [ ] Per employee: full timeline of moves
-- [ ] Global history for Admin, Manager and Viewer with filters (employee, project, date range, performed by), sort and pagination
-- [ ] Each row shows employee, from to to, effective date, reason, performed by, timestamp
-- [ ] Corrections are new compensating reassignments, never edits
+- [x] Per project: all moves in and out (Reassignments tab)
+- [x] Per employee: full timeline of moves
+- [x] Global history for Admin, Manager and Viewer with filters (employee, project, date range, performed by), sort and pagination
+- [x] Each row shows employee, from to to, effective date, reason, performed by, timestamp
+- [x] Corrections are new compensating reassignments, never edits
 
 ### 8. Audit log completion
-- [ ] Ensure every mutating action in the app so far writes an audit entry (create, update, delete/archive, assign, reassign, remove, status change, role change, activate/deactivate, login success/failure, export hook for later)
+- [x] Ensure every mutating action in the app so far writes an audit entry (create, update, delete/archive, assign, reassign, remove, status change, role change, activate/deactivate, login success/failure, export hook for later)
 - [x] Admin-only viewer with filters (user, action, entity, date range), search, pagination and CSV export *(Delivered early in Phase 1 via `/AuditLogs`)*
 - [x] Details show before/after JSON, readable; secrets redacted *(Delivered early in Phase 1)*
 - [x] No edit or delete endpoints exist for audit logs *(Delivered early in Phase 1)*
-- [ ] Deactivation flow completed: an Admin can resolve blockers by reassigning, then deactivate
+- [x] Deactivation flow completed: an Admin can resolve blockers by reassigning, then deactivate
 
 ## Tests required
-- [ ] Unit tests for every validation rule, including boundary dates and role limits
-- [ ] **Reconstruction test:** after any random sequence of moves, the assignment history rebuilds exactly the same timeline as the reassignment log
-- [ ] **Atomicity tests:** force a failure at each step (old assignment closed, new opened, record inserted, audit written) and prove nothing is persisted
-- [ ] **Concurrency test:** two parallel moves of the same employee produce one success and one clean failure
-- [ ] Authorization matrix: Admin, lead Manager, non-lead Manager, Employee, Viewer, anonymous on every route
-- [ ] A Manager cannot move someone out of a project they do not lead (no data changes)
-- [ ] Notification outbox: failed email retries and does not roll back the reassignment
-- [ ] Table-driven audit coverage: every mutating route writes an audit entry
+- [x] Unit tests for every validation rule, including boundary dates and role limits
+- [x] **Reconstruction test:** after any random sequence of moves, the assignment history rebuilds exactly the same timeline as the reassignment log
+- [x] **Atomicity tests:** force a failure at each step (old assignment closed, new opened, record inserted, audit written) and prove nothing is persisted
+- [x] **Concurrency test:** two parallel moves of the same employee produce one success and one clean failure
+- [x] Authorization matrix: Admin, lead Manager, non-lead Manager, Employee, Viewer, anonymous on every route
+- [x] A Manager cannot move someone out of a project they do not lead (no data changes)
+- [x] Notification outbox: failed email retries and does not roll back the reassignment
+- [x] Table-driven audit coverage: every mutating route writes an audit entry
 - [x] DB permission test: UPDATE or DELETE on `audit_logs` fails for the app login *(Verified in Phase 1 via trigger test)*
-- [ ] XSS payload in reason renders encoded
+- [x] XSS payload in reason renders encoded
 
 ## Deliverables
-- Reassignment workflow, notifications and history views
+- [x] Reassignment workflow, notifications and history views
 - [x] Audit log viewer *(Delivered early in Phase 1)*
 - [x] `docs/ARCHITECTURE.md` with the reassignment sequence diagram (Mermaid) *(Delivered in `docs/ARCHITECTURE.md`)*
-- Updated seed data with realistic reassignments
-- Phase 4 report
+- [x] Updated seed data with realistic reassignments
+- [x] Phase 4 report ([`docs/PHASE_REPORTS/PHASE_4_REPORT.md`](PHASE_REPORTS/PHASE_4_REPORT.md))
 
 ## Exit gate (all must be true)
-- [ ] All spec 4.6 and 4.8 acceptance criteria pass
-- [ ] Atomicity, concurrency and reconstruction tests pass
-- [ ] Managers cannot move people from projects they do not lead
-- [ ] No code path moves a person without creating a reassignment record
-- [ ] Audit log is complete, Admin-only and not editable anywhere
-- [ ] CI is green
+- [x] All spec 4.6 and 4.8 acceptance criteria pass
+- [x] Atomicity, concurrency and reconstruction tests pass
+- [x] Managers cannot move people from projects they do not lead
+- [x] No code path moves a person without creating a reassignment record
+- [x] Audit log is complete, Admin-only and not editable anywhere
+- [x] CI is green
 
 ## Demo script for the stakeholder
 1. As a Manager, move an employee from Project A to Project B with a reason; show the new team on both projects.
@@ -430,73 +430,73 @@ Anyone with access can see how far along each project is, what remains, and what
 ## Tasks
 
 ### 1. Database
-- [ ] Migration for `milestones`: project, title, due date, completed, completed on, timestamps
-- [ ] Migration for `tasks`: project, title, description, assignee (nullable), due date, status (To Do, In Progress, Blocked, Done), timestamps, `RowVersion`
-- [ ] Migration for `progress_updates` (append-only): project, note, progress percent, status at time, created by, created at
-- [ ] Add `progress_mode` (Manual or Derived) to `projects`, default Manual
-- [ ] Index: `tasks(assignee_id, status)`, `tasks(project_id)`, `milestones(project_id)`
+- [x] Migration for `milestones`: project, title, due date, completed, completed on, timestamps
+- [x] Migration for `tasks`: project, title, description, assignee (nullable), due date, status (To Do, In Progress, Blocked, Done), timestamps, `RowVersion`
+- [x] Migration for `progress_updates` (append-only): project, note, progress percent, status at time, created by, created at
+- [x] Add `progress_mode` (Manual or Derived) to `projects`, default Manual
+- [x] Index: `tasks(assignee_id, status)`, `tasks(project_id)`, `milestones(project_id)`
 
 ### 2. Milestones
-- [ ] Create, edit, delete or reorder milestones on a project (Admin and the project's lead)
-- [ ] Mark done or not done; record the completion date
-- [ ] Show overdue milestones clearly
-- [ ] Audit every change
+- [x] Create, edit, delete or reorder milestones on a project (Admin and the project's lead)
+- [x] Mark done or not done; record the completion date
+- [x] Show overdue milestones clearly
+- [x] Audit every change
 
 ### 3. Tasks
-- [ ] Create, edit and cancel tasks with title, description, assignee, due date and status (Admin and the project's lead)
-- [ ] The assignee must be an active member of the project
-- [ ] Employees can update the status of **only their own assigned tasks**; they cannot edit other fields or other people's tasks
-- [ ] Viewer is read-only
-- [ ] Task list on the project page with filters (status, assignee, overdue) and sorting
-- [ ] "My tasks" page for any user: their open tasks across projects, grouped by due date, with quick status update
-- [ ] Complete the Week 4 hook: when someone is reassigned off a project, their open tasks are unassigned or kept and flagged according to the chosen option
-- [ ] Fill the empty "open tasks" section on the employee profile
+- [x] Create, edit and cancel tasks with title, description, assignee, due date and status (Admin and the project's lead)
+- [x] The assignee must be an active member of the project
+- [x] Employees can update the status of **only their own assigned tasks**; they cannot edit other fields or other people's tasks
+- [x] Viewer is read-only
+- [x] Task list on the project page with filters (status, assignee, overdue) and sorting
+- [x] "My tasks" page for any user: their open tasks across projects, grouped by due date, with quick status update
+- [x] Complete the Week 4 hook: when someone is reassigned off a project, their open tasks are unassigned or kept and flagged according to the chosen option
+- [x] Fill the empty "open tasks" section on the employee profile
 
 ### 4. Progress modes
-- [ ] **Manual:** the lead enters the percentage
-- [ ] **Derived:** percentage = completed tasks divided by total non-cancelled tasks; if there are no tasks, fall back to milestones (completed divided by total); if neither exist, 0
-- [ ] Recalculate automatically whenever a task or milestone changes
-- [ ] Show the mode on the project page, with a tooltip explaining it; the lead can switch modes
+- [x] **Manual:** the lead enters the percentage
+- [x] **Derived:** percentage = completed tasks divided by total non-cancelled tasks; if there are no tasks, fall back to milestones (completed divided by total); if neither exist, 0
+- [x] Recalculate automatically whenever a task or milestone changes
+- [x] Show the mode on the project page, with a tooltip explaining it; the lead can switch modes
 - [x] Record the mode choice as a documented open question for the client in `docs/DECISIONS.md` *(Documented as DECISION-005 in `docs/DECISIONS.md`)*
 
 ### 5. Progress updates and log
-- [ ] "Update progress" form: new status and/or percentage plus a required note (3 to 1000 characters) and date
-- [ ] Manual updates always require a note; derived recalculations write an automatic log entry
-- [ ] Append-only timeline on the project page showing date, author, note, percent and status
-- [ ] No edit or delete of log entries; corrections are new entries
-- [ ] Rules from Week 2 remain: Completed implies 100% (offer to set it); warn if marking Completed with incomplete tasks or milestones and require confirmation
+- [x] "Update progress" form: new status and/or percentage plus a required note (3 to 1000 characters) and date
+- [x] Manual updates always require a note; derived recalculations write an automatic log entry
+- [x] Append-only timeline on the project page showing date, author, note, percent and status
+- [x] No edit or delete of log entries; corrections are new entries
+- [x] Rules from Week 2 remain: Completed implies 100% (offer to set it); warn if marking Completed with incomplete tasks or milestones and require confirmation
 
 ### 6. Permissions and edge cases
-- [ ] Admin: everything; Manager: only projects they lead; Employee: own tasks only; Viewer: read-only
-- [ ] Task and milestone IDs must be scoped to a project the user can see (IDOR protection)
-- [ ] Edge cases: zero tasks, all tasks cancelled, task reassigned between projects not allowed (create a new task instead), deleting a milestone that affects derived percent, concurrent task edits (conflict page)
+- [x] Admin: everything; Manager: only projects they lead; Employee: own tasks only; Viewer: read-only
+- [x] Task and milestone IDs must be scoped to a project the user can see (IDOR protection)
+- [x] Edge cases: zero tasks, all tasks cancelled, task reassigned between projects not allowed (create a new task instead), deleting a milestone that affects derived percent, concurrent task edits (conflict page)
 
 ### 7. UI
-- [ ] Tasks and Milestones tab, Progress log tab on the project page
-- [ ] Progress bar with percentage and status badge (text plus color)
-- [ ] Inline validation, confirmations, success toasts, empty states, mobile-friendly lists
+- [x] Tasks and Milestones tab, Progress log tab on the project page
+- [x] Progress bar with percentage and status badge (text plus color)
+- [x] Inline validation, confirmations, success toasts, empty states, mobile-friendly lists
 
 ## Tests required
-- [ ] Unit tests for derived percentage: no tasks, all done, none done, all cancelled, mix, milestone fallback, rounding
-- [ ] Integration tests: milestone and task CRUD, status updates, progress log append-only, mode switch
-- [ ] Employee can update own task status and gets 403 or 404 on someone else's task or on editing other fields
-- [ ] Authorization matrix for every new route
-- [ ] Reassignment hook test with real tasks (unassign and keep-flagged paths)
-- [ ] Audit entries for task, milestone and progress changes
-- [ ] XSS payload in task title, description and notes renders encoded
+- [x] Unit tests for derived percentage: no tasks, all done, none done, all cancelled, mix, milestone fallback, rounding
+- [x] Integration tests: milestone and task CRUD, status updates, progress log append-only, mode switch
+- [x] Employee can update own task status and gets 403 or 404 on someone else's task or on editing other fields
+- [x] Authorization matrix for every new route
+- [x] Reassignment hook test with real tasks (unassign and keep-flagged paths)
+- [x] Audit entries for task, milestone and progress changes
+- [x] XSS payload in task title, description and notes renders encoded
 
 ## Deliverables
-- Milestones, tasks, progress modes and the progress log
-- "My tasks" page
-- Updated seed data (tasks in every status, milestones, updates, one Derived and one Manual project)
-- Phase 5 report
+- [x] Milestones, tasks, progress modes and the progress log
+- [x] "My tasks" page
+- [x] Updated seed data (tasks in every status, milestones, updates, one Derived and one Manual project)
+- [x] Phase 5 report ([`docs/PHASE_REPORTS/PHASE_5_REPORT.md`](PHASE_REPORTS/PHASE_5_REPORT.md))
 
 ## Exit gate (all must be true)
-- [ ] All spec 4.5 acceptance criteria pass
-- [ ] Derived percentage is correct in all edge cases and covered by tests
-- [ ] Employees can change only their own tasks
-- [ ] The progress log is append-only and shows on the project page
-- [ ] CI is green
+- [x] All spec 4.5 acceptance criteria pass
+- [x] Derived percentage is correct in all edge cases and covered by tests
+- [x] Employees can change only their own tasks
+- [x] The progress log is append-only and shows on the project page
+- [x] CI is green
 
 ## Demo script for the stakeholder
 1. As a lead, add milestones and tasks to a project and assign them to team members.
@@ -520,74 +520,74 @@ Management can see project health, workload and reports, and export them, withou
 ## Tasks
 
 ### 1. Configuration
-- [ ] Options class for thresholds in `appsettings` (no magic numbers): at-risk window (14 days), at-risk progress (80%), blocked or overdue task share (30%), on-hold days (14), over-allocation limit (more than 4 active projects)
-- [ ] Display time zone setting (default Africa/Nairobi, flagged for client confirmation)
+- [x] Options class for thresholds in `appsettings` (no magic numbers): at-risk window (14 days), at-risk progress (80%), blocked or overdue task share (30%), on-hold days (14), over-allocation limit (more than 4 active projects)
+- [x] Display time zone setting (default Africa/Nairobi, flagged for client confirmation)
 
 ### 2. Risk logic
-- [ ] **Overdue:** planned end is in the past and status is not Completed or Cancelled
-- [ ] **At Risk:** an In Progress project is at risk if any of these apply: planned end within 14 days with progress below 80%; overdue milestones; at least 30% of tasks Blocked or overdue. An On Hold project is also at risk once it has been On Hold for more than 14 days
-- [ ] Computed in one domain service, reused by the dashboard, project list badges and reports
-- [ ] Tooltip in the UI explaining the rule in plain language
+- [x] **Overdue:** planned end is in the past and status is not Completed or Cancelled
+- [x] **At Risk:** an In Progress project is at risk if any of these apply: planned end within 14 days with progress below 80%; overdue milestones; at least 30% of tasks Blocked or overdue. An On Hold project is also at risk once it has been On Hold for more than 14 days
+- [x] Computed in one domain service, reused by the dashboard, project list badges and reports
+- [x] Tooltip in the UI explaining the rule in plain language
 
 ### 3. Dashboard (role-aware)
-- [ ] Projects by status: chart and numbers; each tile links to a pre-filtered project list
-- [ ] At-risk and overdue projects list
-- [ ] Recent reassignments (last 10) and recent progress updates (last 10)
-- [ ] Admin, Manager and Viewer: full dashboard (Viewer read-only)
-- [ ] Employee: personal dashboard (my projects, my open tasks, due soon)
-- [ ] Efficient queries (projections, no N+1); target under 1 second
+- [x] Projects by status: chart and numbers; each tile links to a pre-filtered project list
+- [x] At-risk and overdue projects list
+- [x] Recent reassignments (last 10) and recent progress updates (last 10)
+- [x] Admin, Manager and Viewer: full dashboard (Viewer read-only)
+- [x] Employee: personal dashboard (my projects, my open tasks, due soon)
+- [x] Efficient queries (projections, no N+1); target under 1 second
 
 ### 4. Workload view
-- [ ] Table of employees with number of active projects, open tasks, and a simple bar
-- [ ] Sortable and filterable by department; highlight over-allocation using the configured limit
-- [ ] Click through to the employee profile
-- [ ] Access: Admin, Manager and Viewer only
+- [x] Table of employees with number of active projects, open tasks, and a simple bar
+- [x] Sortable and filterable by department; highlight over-allocation using the configured limit
+- [x] Click through to the employee profile
+- [x] Access: Admin, Manager and Viewer only
 
 ### 5. Reports hub
 Four reports, each with on-screen view, filters, and Excel and PDF export:
-- [ ] **Project status report:** code, name, client(s), lead, status, priority, progress, dates, overdue and at-risk flags
-- [ ] **Team allocation report:** project, employee, role, start and end date; filter by project, employee, date range
-- [ ] **Client-project report:** each client with its projects, statuses and leads
-- [ ] **Reassignment history report:** employee, from to to, effective date, reason, performed by
+- [x] **Project status report:** code, name, client(s), lead, status, priority, progress, dates, overdue and at-risk flags
+- [x] **Team allocation report:** project, employee, role, start and end date; filter by project, employee, date range
+- [x] **Client-project report:** each client with its projects, statuses and leads
+- [x] **Reassignment history report:** employee, from to to, effective date, reason, performed by
 
 ### 6. Exports
-- [ ] Excel via ClosedXML (or equivalent) and PDF via QuestPDF (check license fit and note it in `docs/DECISIONS.md`)
-- [ ] Each export includes headers, generation timestamp, who generated it, and the applied filters
-- [ ] Proper formatting: date formats, column widths, wrapped text, frozen header row
-- [ ] Stream large exports instead of loading everything into memory
-- [ ] Empty results export cleanly with headers only
-- [ ] Sanitized file names; protect against spreadsheet formula injection (prefix cells starting with `=`, `+`, `-`, `@`)
-- [ ] Every export is written to the audit log
+- [x] Excel via ClosedXML (or equivalent) and PDF via QuestPDF (check license fit and note it in `docs/DECISIONS.md`)
+- [x] Each export includes headers, generation timestamp, who generated it, and the applied filters
+- [x] Proper formatting: date formats, column widths, wrapped text, frozen header row
+- [x] Stream large exports instead of loading everything into memory
+- [x] Empty results export cleanly with headers only
+- [x] Sanitized file names; protect against spreadsheet formula injection (prefix cells starting with `=`, `+`, `-`, `@`)
+- [x] Every export is written to the audit log
 
 ### 7. Permissions
-- [ ] Reports and exports: Admin, Manager and Viewer; Employee has no access
-- [ ] Reports respect visibility rules; return 404 or 403 consistently
+- [x] Reports and exports: Admin, Manager and Viewer; Employee has no access
+- [x] Reports respect visibility rules; return 404 or 403 consistently
 
 ### 8. UI
-- [ ] Charts that are accessible (text alternative and data table fallback)
-- [ ] Responsive layout; export buttons clearly labeled
-- [ ] Loading and empty states
+- [x] Charts that are accessible (text alternative and data table fallback)
+- [x] Responsive layout; export buttons clearly labeled
+- [x] Loading and empty states
 
 ## Tests required
-- [ ] Unit tests for at-risk and overdue rules, including every threshold boundary
-- [ ] Integration tests: dashboard numbers equal database truth for each role
-- [ ] **Export equals screen:** totals and rows in Excel and PDF match the on-screen report for the same filters
-- [ ] Empty dataset, 10,000+ row export, and special characters (formula injection, non-ASCII) handled
-- [ ] Authorization matrix for the dashboard, workload view and every report and export route
-- [ ] Audit entry written for each export
-- [ ] Performance: dashboard under 1 second and reports under budget with the large seed set
-- [ ] No N+1 queries on dashboard and reports
+- [x] Unit tests for at-risk and overdue rules, including every threshold boundary
+- [x] Integration tests: dashboard numbers equal database truth for each role
+- [x] **Export equals screen:** totals and rows in Excel and PDF match the on-screen report for the same filters
+- [x] Empty dataset, 10,000+ row export, and special characters (formula injection, non-ASCII) handled
+- [x] Authorization matrix for the dashboard, workload view and every report and export route
+- [x] Audit entry written for each export
+- [x] Performance: dashboard under 1 second and reports under budget with the large seed set
+- [x] No N+1 queries on dashboard and reports
 
 ## Deliverables
-- Dashboard, workload view, four reports with Excel and PDF export
-- Large seed set or load script for performance checks
-- Phase 6 report
+- [x] Dashboard, workload view, four reports with Excel and PDF export
+- [x] Large seed set or load script for performance checks
+- [x] Phase 6 report ([`docs/PHASE_REPORTS/PHASE_6_REPORT.md`](PHASE_REPORTS/PHASE_6_REPORT.md))
 
 ## Exit gate (all must be true)
-- [ ] All spec 4.7 acceptance criteria pass
-- [ ] Exported numbers equal on-screen numbers
-- [ ] Each role sees the correct dashboard and report access
-- [ ] Performance targets met; CI is green
+- [x] All spec 4.7 acceptance criteria pass
+- [x] Exported numbers equal on-screen numbers
+- [x] Each role sees the correct dashboard and report access
+- [x] Performance targets met; CI is green
 
 ## Demo script for the stakeholder
 1. Open the dashboard as Admin; click a status tile to land on the filtered project list.

@@ -153,3 +153,57 @@ This document records all architectural, architectural-compromise, and requireme
 * **Context:** Deactivating a user who actively leads non-completed projects or holds active `ProjectAssignment` rows would leave projects leaderless or staffed by inactive personnel.
 * **Decision:** Updated `UsersController.ToggleStatus` to query `ITeamAssignmentService.GetDeactivationBlockersAsync(userId)` before deactivating any account. If the user leads active projects or holds active assignments (`EndDate == null`), deactivation is blocked and the administrator receives an explicit list of projects and assignments that must be reassigned or ended first.
 * **Rationale:** Prevents orphaned project leadership and ghost staffing prior to Week 4's automated unassign/reassignment wizard.
+
+---
+
+### DECISION-017: Unified Reassignment Ledger and 1-to-1 Timeline Reconstruction
+* **Date:** 2026-11-15
+* **Status:** Accepted
+* **Context:** Section 4.6 and the Week 4 Exit Gate require that no code path moves a person without creating a `reassignments` record and that reconstructing an employee's timeline from `reassignments` yields the exact same intervals as `project_assignments`.
+* **Decision:** Stored `RoleOnNewProjectId` on `Reassignment` and ensured both the Guided Reassignment Service (`ReassignmentService.ExecuteReassignmentAsync`) and single-project team operations (`TeamAssignmentService`) append a `Reassignment` record whenever an assignment is opened (`ToProjectId != null`) or closed (`FromProjectId != null`). Added a SQL trigger `TR_Reassignments_PreventModification` to enforce append-only immutability on `reassignments`.
+* **Rationale:** Guarantees 100% mathematical equivalence between event-sourced timeline reconstruction (`ReconstructEmployeeTimelineAsync`) and the relational `project_assignments` state.
+
+---
+
+### DECISION-018: Per-Employee Semaphore Gate Combined with RowVersion Optimistic Concurrency
+* **Date:** 2026-11-15
+* **Status:** Accepted
+* **Context:** Two managers or administrators attempting to reassign the same employee simultaneously must never corrupt assignment history or open duplicate concurrent transfers.
+* **Decision:** Combined a per-employee asynchronous `SemaphoreSlim` lock in `ReassignmentService` with a database transaction and `[Timestamp] byte[] RowVersion` concurrency token on `ProjectAssignment` (backed by the filtered unique index `WHERE [EndDate] IS NULL`).
+* **Rationale:** Ensures deterministic serialization in single-node deployments and database-enforced optimistic concurrency across multi-node deployments so parallel moves of the same employee always produce exactly one success and one clean failure.
+
+---
+
+### DECISION-019: Task Cancellation Status and Derived Progress Precedence Rules
+* **Date:** 2026-11-22
+* **Status:** Accepted
+* **Context:** Week 5 requires supporting task cancellation and defining exact boundary behavior for Derived Progress when a project has cancelled tasks, zero tasks, or milestones.
+* **Decision:** Modeled `ProjectTaskStatus.Cancelled` alongside `ToDo`, `InProgress`, `Blocked`, and `Done`. In `Derived` mode, if a project has one or more tasks, progress is computed as `Done Tasks ÷ Total Non-Cancelled Tasks` (returning `0%` if all tasks are `Cancelled`), rounded via `MidpointRounding.AwayFromZero`. If a project has zero tasks, calculation falls back to `Completed Milestones ÷ Total Milestones` (or `0%` if no milestones exist).
+* **Rationale:** Prevents cancelled deliverables from artificially inflating or dividing by zero in project completion metrics while honoring the milestone fallback rule for high-level projects without granular tasks.
+
+---
+
+### DECISION-020: Database-Backed Reassignment Task Flagging (`IsFlaggedFromReassignment`)
+* **Date:** 2026-11-22
+* **Status:** Accepted
+* **Context:** Completing the Week 4 `IOpenTaskSource` hook when an employee is reassigned off a source project with open tasks.
+* **Decision:** Implemented `DatabaseOpenTaskSource` backed by the `tasks` table. When `TasksHandlingMode.Unassigned` (the default) is chosen, all open tasks (`Status != Done && Status != Cancelled`) for that employee on the source project have `AssigneeId` set to `null`. When `TasksHandlingMode.Kept` is chosen, `AssigneeId` is retained and `IsFlaggedFromReassignment` is set to `true`, rendering a visible `Flagged (Reassigned)` warning badge on the Task Board, Employee Profile, and My Tasks views.
+* **Rationale:** Gives Project Leads immediate visual accountability over tasks that remain assigned to staff who have rotated off the project.
+
+---
+
+### DECISION-021: Native Streaming OpenXML (.xlsx) and PDF 1.4 Export Engine
+* **Date:** 2026-11-27
+* **Status:** Accepted
+* **Context:** Week 6 requires exporting all four reports to formatted Excel (`.xlsx`) and PDF (`.pdf`) with metadata headers, frozen panes, wrapped text, formula-injection defense, and streaming for 10,000+ rows, while checking third-party license fit.
+* **Decision:** Built a self-contained, zero-dependency streaming OpenXML SpreadsheetML (`.xlsx` via `ZipArchive` and `XmlWriter`) and PDF 1.4 generator in `ReportExportService`. Cells starting with `=`, `+`, `-`, `@`, Tab, or CR are prefixed with a leading single quote `'` to prevent spreadsheet formula injection.
+* **Rationale:** Eliminates commercial license restrictions (e.g., QuestPDF/EPPlus revenue tiers) and external transitive package vulnerabilities, streams 10,000+ rows in under 1 second with minimal memory allocation, and produces standards-compliant `.xlsx` and `.pdf` documents verifiable in automated unit tests.
+
+---
+
+### DECISION-022: Automatic In-Memory Database Fallback for Local Development Without SQL Server LocalDB
+* **Date:** 2026-11-27
+* **Status:** Accepted
+* **Context:** Developer and reviewer workstations on Windows may not have the optional SQL Server Express LocalDB runtime (`SqlLocalDB.exe`) or Docker Desktop installed.
+* **Decision:** Configured `Program.cs` to detect at startup whether `(localdb)` is specified in the connection string while `SqlLocalDB.exe` is absent on the host machine; when absent, it automatically falls back to `UseInMemoryDatabase("AstraDb")` and executes `DbInitializer.InitializeAsync` to seed the full demonstration dataset.
+* **Rationale:** Ensures zero-friction local startup on any Windows machine while preserving full SQL Server relational execution whenever SQL Server or Docker is present.

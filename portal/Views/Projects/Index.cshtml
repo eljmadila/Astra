@@ -269,6 +269,13 @@
                           <i class="bx bx-time-five me-1"></i> Overdue (@prj.DaysOverdue d)
                         </span>
                       }
+                      @if (prj.IsAtRisk)
+                      {
+                        <span class="badge bg-label-warning font-size-xs mt-1" data-bs-toggle="tooltip"
+                              title="At Risk: @string.Join("; ", prj.AtRiskReasons)">
+                          <i class="bx bx-error me-1"></i> At Risk
+                        </span>
+                      }
                     </div>
                   </td>
                   <td class="text-end">

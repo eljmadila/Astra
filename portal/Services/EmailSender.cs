@@ -27,18 +27,26 @@ public class DevEmailSender : IEmailSender
         _logger.LogInformation("Body: {Body}", htmlMessage);
         _logger.LogInformation("==============================================================");
 
-        var outboxItem = new EmailOutboxItem
-        {
-            ToAddress = toEmail,
-            Subject = subject,
-            Body = htmlMessage,
-            Status = OutboxStatus.Sent, // In dev, we consider it delivered to local log
-            Attempts = 1,
-            CreatedAt = DateTime.UtcNow,
-            SentAt = DateTime.UtcNow
-        };
+        // If called from NotificationService outbox processor, the EmailOutboxItem is already tracked by DbContext.
+        var alreadyTracked = _context.ChangeTracker
+            .Entries<EmailOutboxItem>()
+            .Any(e => e.Entity.ToAddress == toEmail && e.Entity.Subject == subject);
 
-        _context.EmailOutbox.Add(outboxItem);
-        await _context.SaveChangesAsync(cancellationToken);
+        if (!alreadyTracked)
+        {
+            var outboxItem = new EmailOutboxItem
+            {
+                ToAddress = toEmail,
+                Subject = subject,
+                Body = htmlMessage,
+                Status = OutboxStatus.Sent,
+                Attempts = 1,
+                CreatedAt = DateTime.UtcNow,
+                SentAt = DateTime.UtcNow
+            };
+
+            _context.EmailOutbox.Add(outboxItem);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
     }
 }

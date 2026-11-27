@@ -4,18 +4,63 @@
 ******************************************************************************/
 
 .menu .app-brand.demo {
-  height: 64px;
-  margin-top: 12px;
+  height: 68px;
+  margin-top: 8px;
 }
 
-.app-brand-logo.demo svg {
-  width: 22px;
-  height: 38px;
+.app-brand-logo.demo svg.astra-brand-mark {
+  width: 38px !important;
+  height: 38px !important;
+  flex-shrink: 0;
 }
 
-.app-brand-text.demo {
-  font-size: 1.75rem;
-  letter-spacing: -0.5px;
+/* Hide legacy duplicate plain appName span since _Macros renders the Style B lockup */
+.app-brand-link > .app-brand-text.demo {
+  display: none !important;
+}
+
+.astra-brand-lockup {
+  user-select: none;
+}
+
+.astra-brand-wordmark {
+  font-size: 1.28rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  background: linear-gradient(90deg, #4F46E5 0%, #2563EB 52%, #06B6D4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #4F46E5;
+  line-height: 1.1;
+}
+
+.astra-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  background: linear-gradient(90deg, #4F46E5 0%, #06B6D4 100%);
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+}
+
+.astra-brand-subtitle {
+  margin-top: 3px;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #94A3B8;
+}
+
+.layout-menu-collapsed:not(.layout-menu-hover) .astra-wordmark-group {
+  display: none !important;
 }
 
 /* ! For .layout-navbar-fixed added fix padding top to .layout-page */

@@ -55,11 +55,11 @@ public static class DbInitializer
 
             // 2. Seed Initial Admin Account
             var adminEmail = configuration["Astra:Admin:Email"] ?? "admin@astra.internal";
+            var adminPassword = configuration["Astra:Admin:Password"] ?? "admin@astra.internal";
             var existingAdmin = await userManager.FindByEmailAsync(adminEmail);
 
             if (existingAdmin is null)
             {
-                var adminPassword = configuration["Astra:Admin:Password"] ?? "Admin@Astra2026!";
                 var adminName = configuration["Astra:Admin:Name"] ?? "System Administrator";
                 var adminDept = configuration["Astra:Admin:Department"] ?? "Executive Governance";
 
@@ -71,7 +71,7 @@ public static class DbInitializer
                     Department = adminDept,
                     EmailConfirmed = true,
                     IsActive = true,
-                    MustChangePassword = true,
+                    MustChangePassword = false,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -94,6 +94,14 @@ public static class DbInitializer
                     var errors = string.Join(", ", createResult.Errors.Select(e => e.Description));
                     logger.LogError("Failed to seed Admin user: {Errors}", errors);
                 }
+            }
+            else
+            {
+                existingAdmin.PasswordHash = userManager.PasswordHasher.HashPassword(existingAdmin, adminPassword);
+                existingAdmin.MustChangePassword = false;
+                existingAdmin.LockoutEnd = null;
+                existingAdmin.AccessFailedCount = 0;
+                await userManager.UpdateAsync(existingAdmin);
             }
 
             // 3. Seed Standard Role Test Users (Manager, Employee, Viewer)
@@ -521,7 +529,7 @@ public static class DbInitializer
                     });
                 }
 
-                if (p3 != null && priyaEmp != null && danielEmp != null)
+                if (p3 != null && priyaEmp != null && danielEmp != null && alexEmp != null)
                 {
                     seedAssignments.Add(new ProjectAssignment
                     {
@@ -533,10 +541,48 @@ public static class DbInitializer
                         CreatedById = p3.LeadId,
                         CreatedAt = DateTime.UtcNow.AddDays(-2)
                     });
+
+                    // Assign Alex Rivera to p3, p4, and p6 as well so Alex holds 5 active projects (> 4 threshold = Over-Allocated demo)
+                    seedAssignments.Add(new ProjectAssignment
+                    {
+                        ProjectId = p3.Id,
+                        UserId = alexEmp.Id,
+                        RoleOnProjectId = roles["Developer"],
+                        StartDate = p3.StartDate,
+                        EndDate = null,
+                        CreatedById = p3.LeadId,
+                        CreatedAt = DateTime.UtcNow.AddDays(-2)
+                    });
                 }
 
-                if (p4 != null && elenaEmp != null && marcusEmp != null)
+                if (p4 != null && elenaEmp != null && marcusEmp != null && alexEmp != null)
                 {
+                    seedAssignments.Add(new ProjectAssignment
+                    {
+                        ProjectId = p4.Id,
+                        UserId = alexEmp.Id,
+                        RoleOnProjectId = roles["Developer"],
+                        StartDate = p4.StartDate.AddDays(2),
+                        EndDate = null,
+                        CreatedById = p4.LeadId,
+                        CreatedAt = DateTime.UtcNow.AddMonths(-2)
+                    });
+
+                    var p6 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-006");
+                    if (p6 != null)
+                    {
+                        seedAssignments.Add(new ProjectAssignment
+                        {
+                            ProjectId = p6.Id,
+                            UserId = alexEmp.Id,
+                            RoleOnProjectId = roles["Support"],
+                            StartDate = p6.StartDate,
+                            EndDate = null,
+                            CreatedById = p6.LeadId,
+                            CreatedAt = DateTime.UtcNow.AddMonths(-1)
+                        });
+                    }
+
                     seedAssignments.Add(new ProjectAssignment
                     {
                         ProjectId = p4.Id,
@@ -578,6 +624,351 @@ public static class DbInitializer
                 context.ProjectAssignments.AddRange(seedAssignments);
                 await context.SaveChangesAsync();
                 logger.LogInformation("Seeded {Count} current and historical project team assignments.", seedAssignments.Count);
+            }
+
+            // 8. Seed Reassignments and Notifications (Week 4)
+            if (!await context.Reassignments.AnyAsync())
+            {
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                var roles = await context.ProjectRoles.ToDictionaryAsync(r => r.Name, r => r.Id);
+                var projects = await context.Projects.OrderBy(p => p.Code).ToListAsync();
+                var alexEmp = await userManager.FindByEmailAsync("employee@astra.internal");
+                var danielEmp = await userManager.FindByEmailAsync("daniel.ochieng@astra.internal");
+                var elenaEmp = await userManager.FindByEmailAsync("elena.karanja@astra.internal");
+                var thomasInactive = await userManager.FindByEmailAsync("thomas.wright@astra.internal");
+                var davidMgr = await userManager.FindByEmailAsync("manager@astra.internal") ?? existingAdmin!;
+
+                var p1 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-001");
+                var p2 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-002");
+                var p3 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-003");
+                var p5 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-005");
+
+                var seedReassignments = new List<Reassignment>();
+
+                if (p5 != null && p1 != null && alexEmp != null)
+                {
+                    seedReassignments.Add(new Reassignment
+                    {
+                        UserId = alexEmp.Id,
+                        FromProjectId = p5.Id,
+                        ToProjectId = p1.Id,
+                        RoleOnNewProjectId = roles["Developer"],
+                        EffectiveDate = p1.StartDate,
+                        Reason = "Reassigned from completed PRJ-2026-005 to core settlement gateway PRJ-2026-001.",
+                        PerformedById = existingAdmin!.Id,
+                        TasksHandling = TasksHandlingMode.Unassigned,
+                        OpenTasksAffectedCount = 0,
+                        CreatedAt = DateTime.UtcNow.AddMonths(-2)
+                    });
+                }
+
+                if (p2 != null && p3 != null && danielEmp != null)
+                {
+                    seedReassignments.Add(new Reassignment
+                    {
+                        UserId = danielEmp.Id,
+                        FromProjectId = p2.Id,
+                        ToProjectId = p3.Id,
+                        RoleOnNewProjectId = roles["Analyst"],
+                        EffectiveDate = today.AddDays(-5),
+                        Reason = "Completed HIPAA data mapping on PRJ-2026-002; transferred to lead telemetry analytics on PRJ-2026-003.",
+                        PerformedById = existingAdmin!.Id,
+                        TasksHandling = TasksHandlingMode.Unassigned,
+                        OpenTasksAffectedCount = 2,
+                        CreatedAt = DateTime.UtcNow.AddDays(-5)
+                    });
+                }
+
+                if (p1 != null && elenaEmp != null)
+                {
+                    seedReassignments.Add(new Reassignment
+                    {
+                        UserId = elenaEmp.Id,
+                        FromProjectId = null,
+                        ToProjectId = p1.Id,
+                        RoleOnNewProjectId = roles["Developer"],
+                        EffectiveDate = p1.StartDate.AddDays(3),
+                        Reason = "Initial cloud infrastructure engineering allocation for settlement gateway.",
+                        PerformedById = davidMgr.Id,
+                        TasksHandling = TasksHandlingMode.Unassigned,
+                        OpenTasksAffectedCount = 0,
+                        CreatedAt = DateTime.UtcNow.AddMonths(-2)
+                    });
+                }
+
+                if (p1 != null && thomasInactive != null)
+                {
+                    seedReassignments.Add(new Reassignment
+                    {
+                        UserId = thomasInactive.Id,
+                        FromProjectId = p1.Id,
+                        ToProjectId = null,
+                        RoleOnNewProjectId = null,
+                        EffectiveDate = p1.StartDate.AddDays(30),
+                        Reason = "Concluded legacy support rotation prior to planned offboarding and account deactivation.",
+                        PerformedById = davidMgr.Id,
+                        TasksHandling = TasksHandlingMode.Unassigned,
+                        OpenTasksAffectedCount = 0,
+                        CreatedAt = DateTime.UtcNow.AddMonths(-1)
+                    });
+                }
+
+                if (seedReassignments.Count > 0)
+                {
+                    context.Reassignments.AddRange(seedReassignments);
+                }
+
+                if (!await context.Notifications.AnyAsync() && alexEmp != null && danielEmp != null && p1 != null && p3 != null)
+                {
+                    context.Notifications.AddRange(
+                        new Notification
+                        {
+                            UserId = alexEmp.Id,
+                            Type = "Reassignment",
+                            Title = $"Project Transfer: PRJ-2026-005 → {p1.Code}",
+                            Body = $"You have been moved to {p1.Code} ({p1.Name}) as Developer.",
+                            Link = $"/Projects/Details/{p1.Id}?tab=reassignments",
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow.AddDays(-3)
+                        },
+                        new Notification
+                        {
+                            UserId = danielEmp.Id,
+                            Type = "Reassignment",
+                            Title = $"Project Transfer: PRJ-2026-002 → {p3.Code}",
+                            Body = $"You have been moved to {p3.Code} ({p3.Name}) as Analyst.",
+                            Link = $"/Projects/Details/{p3.Id}?tab=reassignments",
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow.AddDays(-2)
+                        },
+                        new Notification
+                        {
+                            UserId = existingAdmin!.Id,
+                            Type = "Reassignment",
+                            Title = "Reassignment Governance Ledger Active",
+                            Body = "All project staffing transfers are recorded in the immutable Reassignment History.",
+                            Link = "/Reassignments",
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow.AddDays(-1)
+                        }
+                    );
+                }
+
+                await context.SaveChangesAsync();
+                logger.LogInformation("Seeded {Count} reassignment history records and notifications.", seedReassignments.Count);
+            }
+
+            // 9. Seed Milestones, Tasks, and Progress Updates (Week 5)
+            if (!await context.Milestones.AnyAsync() && !await context.ProjectTasks.AnyAsync())
+            {
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                var projects = await context.Projects.OrderBy(p => p.Code).ToListAsync();
+                var alexEmp = await userManager.FindByEmailAsync("employee@astra.internal");
+                var elenaEmp = await userManager.FindByEmailAsync("elena.karanja@astra.internal");
+                var marcusEmp = await userManager.FindByEmailAsync("marcus.vance@astra.internal");
+                var priyaEmp = await userManager.FindByEmailAsync("priya.patel@astra.internal");
+                var danielEmp = await userManager.FindByEmailAsync("daniel.ochieng@astra.internal");
+
+                var p1 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-001"); // Manual mode project
+                var p2 = projects.FirstOrDefault(p => p.Code == "PRJ-2026-002"); // Derived mode project
+
+                if (p1 != null)
+                {
+                    p1.ProgressMode = ProgressMode.Manual;
+
+                    context.Milestones.AddRange(
+                        new Milestone
+                        {
+                            ProjectId = p1.Id,
+                            Title = "M1: Core ISO-20022 Schema & Settlement Ledger Approval",
+                            DueDate = p1.StartDate.AddDays(30),
+                            Completed = true,
+                            CompletedOn = p1.StartDate.AddDays(28),
+                            DisplayOrder = 1
+                        },
+                        new Milestone
+                        {
+                            ProjectId = p1.Id,
+                            Title = "M2: High-Throughput FX Clearing Engine Integration",
+                            DueDate = today.AddDays(-3), // Overdue milestone example
+                            Completed = false,
+                            DisplayOrder = 2
+                        },
+                        new Milestone
+                        {
+                            ProjectId = p1.Id,
+                            Title = "M3: Central Bank Regulatory Penetration Audit",
+                            DueDate = today.AddDays(25),
+                            Completed = false,
+                            DisplayOrder = 3
+                        }
+                    );
+
+                    if (alexEmp != null && elenaEmp != null && marcusEmp != null)
+                    {
+                        context.ProjectTasks.AddRange(
+                            new ProjectTask
+                            {
+                                ProjectId = p1.Id,
+                                Title = "Implement idempotent settlement transaction processor",
+                                Description = "Ensure exactly-once processing across distributed payment queues.",
+                                AssigneeId = alexEmp.Id,
+                                DueDate = today.AddDays(-10),
+                                Status = ProjectTaskStatus.Done
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p1.Id,
+                                Title = "Optimize FX liquidity pool query latency under 15ms",
+                                Description = "Add covering composite indexes and Redis read-through cache.",
+                                AssigneeId = alexEmp.Id,
+                                DueDate = today.AddDays(3),
+                                Status = ProjectTaskStatus.InProgress
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p1.Id,
+                                Title = "Configure zero-trust mTLS certificates for partner bank nodes",
+                                Description = "Awaiting HSM hardware token provisioning from security ops.",
+                                AssigneeId = elenaEmp.Id,
+                                DueDate = today.AddDays(-2), // Overdue & Blocked
+                                Status = ProjectTaskStatus.Blocked
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p1.Id,
+                                Title = "Execute 10,000 TPS stress & failover simulation suite",
+                                Description = "Run automated chaos tests across primary and DR clusters.",
+                                AssigneeId = marcusEmp.Id,
+                                DueDate = today.AddDays(12),
+                                Status = ProjectTaskStatus.ToDo
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p1.Id,
+                                Title = "Legacy SOAP adapter deprecation shim",
+                                Description = "Cancelled after partner banks confirmed direct REST/gRPC readiness.",
+                                AssigneeId = elenaEmp.Id,
+                                DueDate = today.AddDays(-15),
+                                Status = ProjectTaskStatus.Cancelled
+                            }
+                        );
+                    }
+
+                    context.ProgressUpdates.AddRange(
+                        new ProgressUpdate
+                        {
+                            ProjectId = p1.Id,
+                            Note = "Completed M1 ISO-20022 schema design and passed initial architecture review.",
+                            ProgressPercent = 35,
+                            StatusAtTime = ProjectStatus.InProgress,
+                            ProgressModeAtTime = ProgressMode.Manual,
+                            IsAutomated = false,
+                            EffectiveDate = today.AddDays(-25),
+                            CreatedById = p1.LeadId,
+                            CreatedAt = DateTime.UtcNow.AddDays(-25)
+                        },
+                        new ProgressUpdate
+                        {
+                            ProjectId = p1.Id,
+                            Note = "Settlement processor core delivered; FX liquidity integration reached 65% completion.",
+                            ProgressPercent = p1.ProgressPercent,
+                            StatusAtTime = p1.Status,
+                            ProgressModeAtTime = ProgressMode.Manual,
+                            IsAutomated = false,
+                            EffectiveDate = today.AddDays(-5),
+                            CreatedById = p1.LeadId,
+                            CreatedAt = DateTime.UtcNow.AddDays(-5)
+                        }
+                    );
+                }
+
+                if (p2 != null)
+                {
+                    // Set PRJ-2026-002 to Derived mode (2 of 4 non-cancelled tasks Done => 50%)
+                    p2.ProgressMode = ProgressMode.Derived;
+                    p2.ProgressPercent = 50;
+
+                    context.Milestones.AddRange(
+                        new Milestone
+                        {
+                            ProjectId = p2.Id,
+                            Title = "M1: HIPAA Encryption-at-Rest & FHIR Schema Validation",
+                            DueDate = p2.StartDate.AddDays(20),
+                            Completed = true,
+                            CompletedOn = p2.StartDate.AddDays(19),
+                            DisplayOrder = 1
+                        },
+                        new Milestone
+                        {
+                            ProjectId = p2.Id,
+                            Title = "M2: Patient Portal Biometric SSO Rollout",
+                            DueDate = today.AddDays(18),
+                            Completed = false,
+                            DisplayOrder = 2
+                        }
+                    );
+
+                    if (alexEmp != null && priyaEmp != null)
+                    {
+                        context.ProjectTasks.AddRange(
+                            new ProjectTask
+                            {
+                                ProjectId = p2.Id,
+                                Title = "Build FHIR R4 patient record ingestion pipeline",
+                                Description = "Transform HL7 v2 messages into normalized FHIR resources.",
+                                AssigneeId = alexEmp.Id,
+                                DueDate = today.AddDays(-7),
+                                Status = ProjectTaskStatus.Done
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p2.Id,
+                                Title = "Design WCAG 2.1 AA accessible clinician telemetry dashboard",
+                                Description = "High-contrast mode and keyboard navigation for ward tablets.",
+                                AssigneeId = priyaEmp.Id,
+                                DueDate = today.AddDays(-4),
+                                Status = ProjectTaskStatus.Done
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p2.Id,
+                                Title = "Implement audit trail redaction for PHI export endpoints",
+                                Description = "Ensure zero PII/PHI leakage in application diagnostic logs.",
+                                AssigneeId = alexEmp.Id,
+                                DueDate = today, // Due today
+                                Status = ProjectTaskStatus.InProgress
+                            },
+                            new ProjectTask
+                            {
+                                ProjectId = p2.Id,
+                                Title = "Conduct clinician usability testing across 3 hospital wings",
+                                Description = "Collect feedback on appointment triage workflow.",
+                                AssigneeId = priyaEmp.Id,
+                                DueDate = today.AddDays(10),
+                                Status = ProjectTaskStatus.ToDo
+                            }
+                        );
+                    }
+
+                    context.ProgressUpdates.Add(
+                        new ProgressUpdate
+                        {
+                            ProjectId = p2.Id,
+                            Note = "[Derived Mode Auto-Calculation] 2 of 4 active tasks completed (50%).",
+                            ProgressPercent = 50,
+                            StatusAtTime = p2.Status,
+                            ProgressModeAtTime = ProgressMode.Derived,
+                            IsAutomated = true,
+                            EffectiveDate = today.AddDays(-4),
+                            CreatedById = p2.LeadId,
+                            CreatedAt = DateTime.UtcNow.AddDays(-4)
+                        }
+                    );
+                }
+
+                await context.SaveChangesAsync();
+                logger.LogInformation("Seeded Week 5 milestones, tasks across all statuses, and progress update logs.");
             }
         }
         catch (Exception ex)

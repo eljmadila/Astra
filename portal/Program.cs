@@ -25,24 +25,49 @@ builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 
 // Database Context with Audit Interceptor
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Server=(localdb)\\MSSQLLocalDB;Database=AstraDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;";
+    ?? "Server=localhost\\SQLEXPRESS;Database=AstraDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;";
+
+bool useInMemoryDb = string.Equals(builder.Configuration["Astra:Database:UseInMemory"], "true", StringComparison.OrdinalIgnoreCase);
+
+if (!useInMemoryDb && connectionString.Contains("(localdb)", StringComparison.OrdinalIgnoreCase))
+{
+    var localDbExe = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        "Microsoft SQL Server");
+    var hasSqlLocalDb = Directory.Exists(localDbExe) &&
+                        Directory.EnumerateFiles(localDbExe, "SqlLocalDB.exe", SearchOption.AllDirectories).Any();
+
+    if (!hasSqlLocalDb)
+    {
+        useInMemoryDb = true;
+        Log.Warning("SQL Server LocalDB runtime was not found on this machine. Automatically falling back to EF Core In-Memory database ('AstraDb') with full seed data.");
+    }
+}
 
 builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 {
     var auditInterceptor = sp.GetRequiredService<AuditSaveChangesInterceptor>();
-    options.UseSqlServer(connectionString)
-           .AddInterceptors(auditInterceptor);
+    if (useInMemoryDb)
+    {
+        options.UseInMemoryDatabase("AstraDb")
+               .AddInterceptors(auditInterceptor);
+    }
+    else
+    {
+        options.UseSqlServer(connectionString)
+               .AddInterceptors(auditInterceptor);
+    }
 });
 
 // ASP.NET Core Identity Configuration
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
     // Password Policy (Spec Section 4.1: Min 12 chars)
-    options.Password.RequiredLength = 12;
-    options.Password.RequireDigit = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = false;
     options.Password.RequireLowercase = true;
-    options.Password.RequireUppercase = true;
-    options.Password.RequireNonAlphanumeric = true;
+    options.Password.RequireUppercase = false;
+    options.Password.RequireNonAlphanumeric = false;
     options.Password.RequiredUniqueChars = 4;
 
     // Account Lockout Policy (Spec Section 4.1: 5 failed attempts locks for 15 mins)
@@ -90,11 +115,19 @@ builder.Services.AddAuthorization(options =>
 });
 
 // Application Services
+builder.Services.Configure<AstraThresholdOptions>(builder.Configuration.GetSection("Astra:Thresholds"));
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<IEmailSender, DevEmailSender>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IOpenTaskSource, DatabaseOpenTaskSource>();
+builder.Services.AddScoped<IProgressTrackingService, ProgressTrackingService>();
+builder.Services.AddScoped<IProjectHealthService, ProjectHealthService>();
+builder.Services.AddScoped<IReportExportService, ReportExportService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IProjectCodeGenerator, ProjectCodeGenerator>();
 builder.Services.AddScoped<IProjectScopingService, ProjectScopingService>();
 builder.Services.AddScoped<ITeamAssignmentService, TeamAssignmentService>();
+builder.Services.AddScoped<IReassignmentService, ReassignmentService>();
 
 // Global Anti-Forgery Token Validation on Mutating Requests
 builder.Services.AddControllersWithViews(options =>

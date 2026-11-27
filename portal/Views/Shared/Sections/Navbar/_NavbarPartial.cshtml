@@ -1,3 +1,12 @@
+@inject AspnetCoreMvcFull.Services.INotificationService NotificationService
+@using System.Security.Claims
+@{
+  int? currentNavUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUid) ? parsedUid : null;
+  int unreadNotifCount = currentNavUserId.HasValue ? await NotificationService.GetUnreadCountAsync(currentNavUserId.Value) : 0;
+  var recentNotifs = currentNavUserId.HasValue
+    ? await NotificationService.GetUserNotificationsAsync(currentNavUserId.Value, take: 5)
+    : new List<AspnetCoreMvcFull.Entities.Notification>();
+}
 @* ! Brand demo (display only for navbar-full and hide on below xl) *@
 @if (ViewData["navbarFull"] != null)
 {
@@ -42,35 +51,59 @@
   <ul class="navbar-nav flex-row align-items-center ms-md-auto gap-2">
     <!-- In-App Notification Bell -->
     <li class="nav-item dropdown dropdown-notifications navbar-dropdown me-3">
-      <a class="nav-link dropdown-toggle hide-arrow" href="javascript:void(0);" data-bs-toggle="dropdown" aria-expanded="false">
+      <a class="nav-link dropdown-toggle hide-arrow position-relative" href="javascript:void(0);" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="icon-base bx bx-bell bx-sm"></i>
-        <span class="badge rounded-pill bg-danger badge-dot badge-notifications" id="notificationBadge"></span>
+        @if (unreadNotifCount > 0)
+        {
+          <span class="badge rounded-pill bg-danger badge-notifications" id="notificationBadge">@unreadNotifCount</span>
+        }
       </a>
-      <ul class="dropdown-menu dropdown-menu-end py-0" style="min-width: 320px;">
+      <ul class="dropdown-menu dropdown-menu-end py-0" style="min-width: 340px;">
         <li class="dropdown-menu-header border-bottom">
           <div class="dropdown-header d-flex align-items-center py-3">
             <h6 class="mb-0 me-auto">Notifications</h6>
-            <a href="javascript:void(0)" class="dropdown-notifications-all text-body" data-bs-toggle="tooltip" data-bs-placement="top" title="Mark all as read">
-              <i class="bx bx-envelope-open fs-5"></i>
-            </a>
+            @if (unreadNotifCount > 0)
+            {
+              <span class="badge bg-label-primary me-2">@unreadNotifCount Unread</span>
+              <form asp-controller="Notifications" asp-action="MarkAllRead" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-icon text-body p-0 border-0 bg-transparent" title="Mark all as read">
+                  <i class="bx bx-envelope-open fs-5"></i>
+                </button>
+              </form>
+            }
           </div>
         </li>
         <li class="dropdown-notifications-list scrollable-container">
           <ul class="list-group list-group-flush">
-            <li class="list-group-item list-group-item-action dropdown-notifications-item">
-              <div class="d-flex">
-                <div class="flex-shrink-0 me-3">
-                  <div class="avatar avatar-sm">
-                    <span class="avatar-initial rounded-circle bg-label-primary"><i class="bx bx-transfer-alt"></i></span>
-                  </div>
-                </div>
-                <div class="flex-grow-1">
-                  <h6 class="small mb-1">Reassignment Notice</h6>
-                  <small class="mb-1 d-block text-body">You have been assigned to Project Titan.</small>
-                  <small class="text-muted">Just now</small>
-                </div>
-              </div>
-            </li>
+            @if (recentNotifs.Count == 0)
+            {
+              <li class="list-group-item text-center py-4 text-muted small">
+                No notifications yet.
+              </li>
+            }
+            else
+            {
+              @foreach (var notif in recentNotifs)
+              {
+                <li class="list-group-item list-group-item-action dropdown-notifications-item @(!notif.IsRead ? "bg-light" : "")">
+                  <a href="@(string.IsNullOrWhiteSpace(notif.Link) ? "/Notifications" : notif.Link)" class="d-flex text-decoration-none text-body">
+                    <div class="flex-shrink-0 me-3">
+                      <div class="avatar avatar-sm">
+                        <span class="avatar-initial rounded-circle @(!notif.IsRead ? "bg-primary" : "bg-label-secondary")">
+                          <i class="bx bx-transfer-alt"></i>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="flex-grow-1">
+                      <h6 class="small mb-1 fw-bold">@notif.Title</h6>
+                      <small class="mb-1 d-block text-body text-wrap">@notif.Body</small>
+                      <small class="text-muted">@notif.CreatedAt.ToString("MMM dd, HH:mm") UTC</small>
+                    </div>
+                  </a>
+                </li>
+              }
+            }
           </ul>
         </li>
         <li class="border-top">

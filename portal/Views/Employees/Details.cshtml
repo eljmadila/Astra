@@ -18,6 +18,12 @@
         <a asp-action="Index" class="btn btn-outline-secondary">
           <i class="bx bx-arrow-back me-1"></i> Back to Directory
         </a>
+        @if (Model.CanReassign && Model.IsActive)
+        {
+          <a asp-controller="Reassignments" asp-action="Wizard" asp-route-userId="@Model.Id" class="btn btn-primary">
+            <i class="bx bx-transfer me-1"></i> Reassign Employee
+          </a>
+        }
         @if (Model.IsAdmin)
         {
           <a asp-controller="Users" asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">
@@ -271,7 +277,7 @@
       </div>
     </div>
 
-    <!-- 3. Open Tasks Section (Spec 4.3: Empty state until Week 5) -->
+    <!-- 3. Open Tasks Section (Week 5) -->
     <div class="card shadow-sm border-0 mb-4">
       <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
         <div>
@@ -280,14 +286,155 @@
           </h6>
           <small class="text-muted">Assigned deliverables across active project engagements.</small>
         </div>
-        <span class="badge bg-label-info">0 Open Tasks</span>
+        <span class="badge bg-label-info">@Model.OpenTasks.Count Open Task(s)</span>
       </div>
-      <div class="card-body text-center py-4">
-        <i class="bx bx-task fs-2 text-muted d-block mb-2"></i>
-        <p class="fw-semibold text-secondary mb-1">No Open Tasks Assigned</p>
-        <p class="text-muted small mb-0">
-          Open tasks assigned to @Model.Name will appear here once task and milestone tracking is enabled.
-        </p>
+      @if (Model.OpenTasks.Count == 0)
+      {
+        <div class="card-body text-center py-4">
+          <i class="bx bx-task fs-2 text-muted d-block mb-2"></i>
+          <p class="fw-semibold text-secondary mb-1">No Open Tasks Assigned</p>
+          <p class="text-muted small mb-0">
+            @Model.Name currently has no open tasks across active projects.
+          </p>
+        </div>
+      }
+      else
+      {
+        <div class="card-body p-0">
+          <div class="table-responsive text-nowrap">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Task Deliverable</th>
+                  <th>Project</th>
+                  <th>Status</th>
+                  <th>Due Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach (var t in Model.OpenTasks)
+                {
+                  <tr>
+                    <td class="text-wrap" style="max-width: 280px;">
+                      <span class="fw-semibold text-body">@t.Title</span>
+                      @if (t.IsFlaggedFromReassignment)
+                      {
+                        <span class="badge bg-label-warning font-size-xs ms-1">Flagged (Reassigned)</span>
+                      }
+                    </td>
+                    <td>
+                      <a asp-controller="Projects" asp-action="Details" asp-route-id="@t.ProjectId" asp-route-tab="tasks"
+                         class="font-monospace fw-bold text-primary d-block">
+                        @t.ProjectCode
+                      </a>
+                      <small class="text-muted">@t.ProjectName</small>
+                    </td>
+                    <td>
+                      @switch (t.Status)
+                      {
+                        case AspnetCoreMvcFull.Entities.ProjectTaskStatus.ToDo:
+                          <span class="badge bg-label-secondary">To Do</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ProjectTaskStatus.InProgress:
+                          <span class="badge bg-label-primary">In Progress</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Blocked:
+                          <span class="badge bg-danger">Blocked</span>
+                          break;
+                        default:
+                          <span class="badge bg-label-info">@t.Status</span>
+                          break;
+                      }
+                    </td>
+                    <td>
+                      <span class="fw-semibold @(t.IsOverdue ? "text-danger" : "")">
+                        @t.DueDate.ToString("MMM dd, yyyy")
+                      </span>
+                      @if (t.IsOverdue)
+                      {
+                        <span class="badge bg-danger font-size-xs ms-1">Overdue</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- 4. Reassignment & Mobility Timeline (Week 4) -->
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+        <div>
+          <h6 class="mb-0 fw-bold">
+            <i class="bx bx-transfer-alt text-primary me-1"></i> Reassignment &amp; Mobility History
+          </h6>
+          <small class="text-muted">Complete append-only timeline of all project moves, additions, and removals for @Model.Name.</small>
+        </div>
+        <span class="badge bg-label-primary">@Model.Reassignments.Count Movement(s)</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive text-nowrap">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Operation</th>
+                <th>From → To</th>
+                <th>Effective Date</th>
+                <th>Reason</th>
+                <th>Performed By</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (Model.Reassignments.Count == 0)
+              {
+                <tr>
+                  <td colspan="6" class="text-center py-4 text-muted small">
+                    No reassignment records recorded for this employee yet.
+                  </td>
+                </tr>
+              }
+              else
+              {
+                @foreach (var r in Model.Reassignments)
+                {
+                  <tr>
+                    <td>
+                      @switch (r.OperationType)
+                      {
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Move:
+                          <span class="badge bg-label-primary">Move</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Add:
+                          <span class="badge bg-label-success">Add</span>
+                          break;
+                        case AspnetCoreMvcFull.Entities.ReassignmentOperationType.Remove:
+                          <span class="badge bg-label-warning">Remove</span>
+                          break;
+                      }
+                    </td>
+                    <td>
+                      <span class="font-monospace small">@(r.FromProjectCode ?? "None")</span>
+                      <i class="bx bx-right-arrow-alt text-primary mx-1"></i>
+                      <span class="font-monospace fw-bold small">@(r.ToProjectCode ?? "None")</span>
+                      @if (!string.IsNullOrWhiteSpace(r.NewRoleName))
+                      {
+                        <span class="badge bg-label-info font-size-xs ms-1">@r.NewRoleName</span>
+                      }
+                    </td>
+                    <td class="fw-semibold small">@r.EffectiveDate.ToString("MMM dd, yyyy")</td>
+                    <td class="small text-wrap" style="max-width: 260px;">@r.Reason</td>
+                    <td class="small fw-semibold">@r.PerformedByName</td>
+                    <td class="small text-muted">@r.CreatedAt.ToString("MMM dd, yyyy")</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>

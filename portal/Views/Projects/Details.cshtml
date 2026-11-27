@@ -6,8 +6,11 @@
                   Model.Project.Status != AspnetCoreMvcFull.Entities.ProjectStatus.Cancelled &&
                   Model.Project.PlannedEndDate < today;
   var daysOverdue = isOverdue ? (today.DayNumber - Model.Project.PlannedEndDate.DayNumber) : 0;
-  var isOverviewActive = Model.ActiveTab != "team";
+  var isOverviewActive = Model.ActiveTab != "team" && Model.ActiveTab != "reassignments" && Model.ActiveTab != "tasks" && Model.ActiveTab != "progress";
   var isTeamActive = Model.ActiveTab == "team";
+  var isTasksActive = Model.ActiveTab == "tasks";
+  var isProgressActive = Model.ActiveTab == "progress";
+  var isReassignmentsActive = Model.ActiveTab == "reassignments";
 }
 
 <div class="row">
@@ -79,21 +82,21 @@
           </button>
         </li>
         <li class="nav-item">
-          <button type="button" class="nav-link disabled" role="tab" tabindex="-1">
-            <i class="bx bx-check-square me-1"></i> Task Board
-            <span class="badge bg-label-secondary font-size-xs ms-1">Week 5</span>
+          <button type="button" class="nav-link @(isTasksActive ? "active" : "") fw-semibold" role="tab" data-bs-toggle="tab" data-bs-target="#navs-tasks">
+            <i class="bx bx-check-square me-1"></i> Tasks &amp; Milestones
+            <span class="badge bg-label-primary font-size-xs ms-1">@Model.Tasks.Count</span>
           </button>
         </li>
         <li class="nav-item">
-          <button type="button" class="nav-link disabled" role="tab" tabindex="-1">
+          <button type="button" class="nav-link @(isProgressActive ? "active" : "") fw-semibold" role="tab" data-bs-toggle="tab" data-bs-target="#navs-progress">
             <i class="bx bx-line-chart me-1"></i> Progress Log
-            <span class="badge bg-label-secondary font-size-xs ms-1">Week 5</span>
+            <span class="badge bg-label-primary font-size-xs ms-1">@Model.ProgressUpdates.Count</span>
           </button>
         </li>
         <li class="nav-item">
-          <button type="button" class="nav-link disabled" role="tab" tabindex="-1">
+          <button type="button" class="nav-link @(isReassignmentsActive ? "active" : "") fw-semibold" role="tab" data-bs-toggle="tab" data-bs-target="#navs-reassignments">
             <i class="bx bx-transfer-alt me-1"></i> Reassignments
-            <span class="badge bg-label-secondary font-size-xs ms-1">Week 4</span>
+            <span class="badge bg-label-primary font-size-xs ms-1">@Model.Reassignments.Count</span>
           </button>
         </li>
       </ul>
@@ -152,7 +155,11 @@
 
                     <div>
                       <span class="text-muted small d-block mb-1">Calculation Mode</span>
-                      <span class="badge bg-label-info fs-6">
+                      <span class="badge bg-label-info fs-6" data-bs-toggle="tooltip"
+                            title="@(Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual
+                              ? "Manual Mode: Project Lead enters completion percentage accompanied by a mandatory progress update note."
+                              : "Derived Mode: Progress percentage is calculated automatically from Completed Tasks ÷ Total Non-Cancelled Tasks (falling back to Milestones if no tasks exist).")">
+                        <i class="bx bx-info-circle me-1"></i>
                         @(Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual ? "Manual Mode" : "Derived Mode")
                       </span>
                     </div>
@@ -163,6 +170,16 @@
                         <span class="text-muted small d-block mb-1">Schedule Flag</span>
                         <span class="badge bg-danger fs-6">
                           <i class="bx bx-time-five me-1"></i> Overdue by @daysOverdue day(s)
+                        </span>
+                      </div>
+                    }
+                    @if (Model.IsAtRisk)
+                    {
+                      <div>
+                        <span class="text-muted small d-block mb-1">Health Risk Flag</span>
+                        <span class="badge bg-warning text-dark fs-6" data-bs-toggle="tooltip"
+                              title="@string.Join(" | ", Model.AtRiskReasons) — Rule: @Model.AtRiskRuleTooltip">
+                          <i class="bx bx-error me-1"></i> At Risk
                         </span>
                       </div>
                     }
@@ -596,6 +613,15 @@
                               else
                               {
                                 <div class="d-inline-flex gap-1">
+                                  <a asp-controller="Reassignments"
+                                     asp-action="Wizard"
+                                     asp-route-userId="@assignment.UserId"
+                                     asp-route-fromProjectId="@Model.Project.Id"
+                                     asp-route-operation="Move"
+                                     class="btn btn-sm btn-outline-info"
+                                     title="Move or transfer employee via Guided Reassignment Wizard">
+                                    <i class="bx bx-transfer me-1"></i> Reassign
+                                  </a>
                                   <button type="button"
                                           class="btn btn-sm btn-outline-primary"
                                           data-bs-toggle="modal"
@@ -713,6 +739,656 @@
               </div>
             </div>
           }
+        </div>
+
+        <!-- Tasks & Milestones Tab (Week 5) -->
+        <div class="tab-pane fade @(isTasksActive ? "show active" : "")" id="navs-tasks" role="tabpanel">
+          <div class="row">
+            <!-- Milestones Card -->
+            <div class="col-12 mb-4">
+              <div class="card shadow-sm border-0">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+                  <div>
+                    <h6 class="mb-0 fw-bold">
+                      <i class="bx bx-flag text-primary me-1"></i> Project Milestones
+                    </h6>
+                    <small class="text-muted">
+                      Key schedule checkpoints. Overdue milestones are highlighted automatically.
+                      (@Model.Milestones.Count(m => m.Completed) of @Model.Milestones.Count completed)
+                    </small>
+                  </div>
+                  @if (Model.CanEdit)
+                  {
+                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addMilestoneModal">
+                      <i class="bx bx-plus me-1"></i> Add Milestone
+                    </button>
+                  }
+                </div>
+                <div class="card-body p-0">
+                  <div class="table-responsive text-nowrap">
+                    <table class="table table-hover align-middle mb-0">
+                      <thead class="table-light">
+                        <tr>
+                          <th>#</th>
+                          <th>Milestone Title</th>
+                          <th>Due Date</th>
+                          <th>Status</th>
+                          <th>Completed On</th>
+                          @if (Model.CanEdit)
+                          {
+                            <th class="text-end">Actions</th>
+                          }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @if (Model.Milestones.Count == 0)
+                        {
+                          <tr>
+                            <td colspan="@(Model.CanEdit ? 6 : 5)" class="text-center py-4 text-muted small">
+                              No milestones created for this project yet.
+                            </td>
+                          </tr>
+                        }
+                        else
+                        {
+                          @for (int mIdx = 0; mIdx < Model.Milestones.Count; mIdx++)
+                          {
+                            var ms = Model.Milestones[mIdx];
+                            var msOverdue = !ms.Completed && ms.DueDate < today;
+                            <tr>
+                              <td class="text-muted small">@(mIdx + 1)</td>
+                              <td class="fw-semibold text-wrap" style="max-width: 300px;">
+                                @ms.Title
+                              </td>
+                              <td>
+                                <span class="fw-semibold @(msOverdue ? "text-danger" : "")">@ms.DueDate.ToString("MMM dd, yyyy")</span>
+                                @if (msOverdue)
+                                {
+                                  <span class="badge bg-danger font-size-xs ms-1">Overdue</span>
+                                }
+                              </td>
+                              <td>
+                                @if (ms.Completed)
+                                {
+                                  <span class="badge bg-label-success"><i class="bx bx-check-circle me-1"></i>Completed</span>
+                                }
+                                else if (msOverdue)
+                                {
+                                  <span class="badge bg-label-danger"><i class="bx bx-time-five me-1"></i>Overdue</span>
+                                }
+                                else
+                                {
+                                  <span class="badge bg-label-secondary"><i class="bx bx-time me-1"></i>Pending</span>
+                                }
+                              </td>
+                              <td class="small text-muted">
+                                @(ms.CompletedOn.HasValue ? ms.CompletedOn.Value.ToString("MMM dd, yyyy") : "-")
+                              </td>
+                              @if (Model.CanEdit)
+                              {
+                                <td class="text-end">
+                                  <div class="d-inline-flex gap-1 align-items-center">
+                                    <form asp-action="ToggleMilestone" method="post" class="d-inline">
+                                      @Html.AntiForgeryToken()
+                                      <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                                      <input type="hidden" name="milestoneId" value="@ms.Id" />
+                                      <input type="hidden" name="completed" value="@((!ms.Completed).ToString().ToLower())" />
+                                      <button type="submit" class="btn btn-sm @(ms.Completed ? "btn-outline-secondary" : "btn-outline-success")"
+                                              title="@(ms.Completed ? "Mark Not Done" : "Mark Done")">
+                                        <i class="bx @(ms.Completed ? "bx-undo" : "bx-check")"></i>
+                                      </button>
+                                    </form>
+                                    <form asp-action="ReorderMilestone" method="post" class="d-inline">
+                                      @Html.AntiForgeryToken()
+                                      <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                                      <input type="hidden" name="milestoneId" value="@ms.Id" />
+                                      <input type="hidden" name="direction" value="up" />
+                                      <button type="submit" class="btn btn-sm btn-icon btn-outline-secondary" @(mIdx == 0 ? "disabled" : "") title="Move Up">
+                                        <i class="bx bx-up-arrow-alt"></i>
+                                      </button>
+                                    </form>
+                                    <form asp-action="ReorderMilestone" method="post" class="d-inline">
+                                      @Html.AntiForgeryToken()
+                                      <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                                      <input type="hidden" name="milestoneId" value="@ms.Id" />
+                                      <input type="hidden" name="direction" value="down" />
+                                      <button type="submit" class="btn btn-sm btn-icon btn-outline-secondary" @(mIdx == Model.Milestones.Count - 1 ? "disabled" : "") title="Move Down">
+                                        <i class="bx bx-down-arrow-alt"></i>
+                                      </button>
+                                    </form>
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal" data-bs-target="#editMilestoneModal"
+                                            data-milestone-id="@ms.Id"
+                                            data-milestone-title="@ms.Title"
+                                            data-milestone-due="@ms.DueDate.ToString("yyyy-MM-dd")"
+                                            data-milestone-completed="@ms.Completed.ToString().ToLower()">
+                                      <i class="bx bx-edit-alt"></i>
+                                    </button>
+                                    <form asp-action="DeleteMilestone" method="post" class="d-inline"
+                                          onsubmit="return confirm('Delete this milestone? If the project uses Derived Progress with no tasks, completion percentage will recalculate.');">
+                                      @Html.AntiForgeryToken()
+                                      <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                                      <input type="hidden" name="milestoneId" value="@ms.Id" />
+                                      <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Milestone">
+                                        <i class="bx bx-trash"></i>
+                                      </button>
+                                    </form>
+                                  </div>
+                                </td>
+                              }
+                            </tr>
+                          }
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tasks Board Card -->
+            <div class="col-12 mb-4">
+              <div class="card shadow-sm border-0">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+                  <div>
+                    <h6 class="mb-0 fw-bold">
+                      <i class="bx bx-check-square text-primary me-1"></i> Project Tasks &amp; Deliverables
+                    </h6>
+                    <small class="text-muted">
+                      Assignees must be active project team members. Employees can update the status of their own assigned tasks.
+                    </small>
+                  </div>
+                  @if (Model.CanEdit)
+                  {
+                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addTaskModal">
+                      <i class="bx bx-plus me-1"></i> Create Task
+                    </button>
+                  }
+                </div>
+
+                <!-- Task Filter & Sort Bar -->
+                <div class="card-body border-bottom py-2 bg-white">
+                  <form asp-action="Details" asp-route-id="@Model.Project.Id" method="get" class="row g-2 align-items-center">
+                    <input type="hidden" name="tab" value="tasks" />
+                    <div class="col-md-3 col-6">
+                      <select name="taskStatus" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        <option value="ToDo" selected="@(Model.TaskStatusFilter == "ToDo")">To Do</option>
+                        <option value="InProgress" selected="@(Model.TaskStatusFilter == "InProgress")">In Progress</option>
+                        <option value="Blocked" selected="@(Model.TaskStatusFilter == "Blocked")">Blocked</option>
+                        <option value="Done" selected="@(Model.TaskStatusFilter == "Done")">Done</option>
+                        <option value="Cancelled" selected="@(Model.TaskStatusFilter == "Cancelled")">Cancelled</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3 col-6">
+                      <select name="taskAssigneeId" class="form-select form-select-sm">
+                        <option value="">All Assignees</option>
+                        <option value="0" selected="@(Model.TaskAssigneeFilter == 0)">Unassigned</option>
+                        @foreach (var member in Model.CurrentTeam)
+                        {
+                          <option value="@member.UserId" selected="@(Model.TaskAssigneeFilter == member.UserId)">@member.User.Name</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="col-md-2 col-6">
+                      <select name="taskSortBy" class="form-select form-select-sm">
+                        <option value="due" selected="@(Model.TaskSortBy == "due")">Sort: Due Date</option>
+                        <option value="status" selected="@(Model.TaskSortBy == "status")">Sort: Status</option>
+                        <option value="assignee" selected="@(Model.TaskSortBy == "assignee")">Sort: Assignee</option>
+                        <option value="title" selected="@(Model.TaskSortBy == "title")">Sort: Title</option>
+                      </select>
+                    </div>
+                    <div class="col-md-2 col-6">
+                      <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" name="taskOverdueOnly" value="true" id="taskOverdueCheck"
+                               checked="@Model.TaskOverdueOnly" />
+                        <label class="form-check-label small" for="taskOverdueCheck">Overdue Only</label>
+                      </div>
+                    </div>
+                    <div class="col-md-2 col-12 d-flex gap-1">
+                      <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
+                      <a asp-action="Details" asp-route-id="@Model.Project.Id" asp-route-tab="tasks" class="btn btn-sm btn-outline-secondary">Reset</a>
+                    </div>
+                  </form>
+                </div>
+
+                <div class="card-body p-0">
+                  <div class="table-responsive text-nowrap">
+                    <table class="table table-hover align-middle mb-0">
+                      <thead class="table-light">
+                        <tr>
+                          <th>Task Title &amp; Description</th>
+                          <th>Assignee</th>
+                          <th>Due Date</th>
+                          <th>Status</th>
+                          <th class="text-end">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @if (Model.Tasks.Count == 0)
+                        {
+                          <tr>
+                            <td colspan="5" class="text-center py-5 text-muted">
+                              <i class="bx bx-task fs-1 d-block mb-2 text-secondary"></i>
+                              <span class="fw-semibold d-block">No tasks match the current view.</span>
+                            </td>
+                          </tr>
+                        }
+                        else
+                        {
+                          @foreach (var task in Model.Tasks)
+                          {
+                            var isTaskOverdue = task.Status != AspnetCoreMvcFull.Entities.ProjectTaskStatus.Done &&
+                                                task.Status != AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled &&
+                                                task.DueDate < today;
+                            var isOwnTask = Model.CurrentUserId.HasValue && task.AssigneeId == Model.CurrentUserId.Value;
+                            var canUpdateThisTaskStatus = Model.CanEdit || isOwnTask;
+                            var rowVerBase64 = task.RowVersion is { Length: > 0 } ? Convert.ToBase64String(task.RowVersion) : "";
+
+                            <tr>
+                              <td class="text-wrap" style="max-width: 320px;">
+                                <div class="fw-semibold text-body">
+                                  @task.Title
+                                  @if (task.IsFlaggedFromReassignment)
+                                  {
+                                    <span class="badge bg-label-warning font-size-xs ms-1" title="Kept assigned following employee reassignment">
+                                      <i class="bx bx-flag me-1"></i>Flagged (Reassigned)
+                                    </span>
+                                  }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(task.Description))
+                                {
+                                  <small class="text-muted d-block">@task.Description</small>
+                                }
+                              </td>
+                              <td>
+                                @if (task.Assignee != null)
+                                {
+                                  <span class="fw-semibold small">@task.Assignee.Name</span>
+                                  @if (isOwnTask)
+                                  {
+                                    <span class="badge bg-label-info font-size-xs ms-1">You</span>
+                                  }
+                                }
+                                else
+                                {
+                                  <span class="text-muted fst-italic small">Unassigned</span>
+                                }
+                              </td>
+                              <td>
+                                <span class="fw-semibold @(isTaskOverdue ? "text-danger" : "")">@task.DueDate.ToString("MMM dd, yyyy")</span>
+                                @if (isTaskOverdue)
+                                {
+                                  <span class="badge bg-danger font-size-xs ms-1">Overdue</span>
+                                }
+                              </td>
+                              <td>
+                                @switch (task.Status)
+                                {
+                                  case AspnetCoreMvcFull.Entities.ProjectTaskStatus.ToDo:
+                                    <span class="badge bg-label-secondary"><i class="bx bx-circle me-1"></i>To Do</span>
+                                    break;
+                                  case AspnetCoreMvcFull.Entities.ProjectTaskStatus.InProgress:
+                                    <span class="badge bg-label-primary"><i class="bx bx-loader-circle me-1"></i>In Progress</span>
+                                    break;
+                                  case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Blocked:
+                                    <span class="badge bg-danger"><i class="bx bx-block me-1"></i>Blocked</span>
+                                    break;
+                                  case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Done:
+                                    <span class="badge bg-label-success"><i class="bx bx-check-circle me-1"></i>Done</span>
+                                    break;
+                                  case AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled:
+                                    <span class="badge bg-label-dark"><i class="bx bx-x-circle me-1"></i>Cancelled</span>
+                                    break;
+                                }
+                              </td>
+                              <td class="text-end">
+                                <div class="d-inline-flex align-items-center gap-1">
+                                  @if (canUpdateThisTaskStatus && task.Status != AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled)
+                                  {
+                                    <form asp-action="UpdateTaskStatus" method="post" class="d-inline-flex align-items-center gap-1">
+                                      @Html.AntiForgeryToken()
+                                      <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+                                      <input type="hidden" name="TaskId" value="@task.Id" />
+                                      <select name="NewStatus" class="form-select form-select-sm" style="width: auto;">
+                                        <option value="ToDo" selected="@(task.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.ToDo)">To Do</option>
+                                        <option value="InProgress" selected="@(task.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.InProgress)">In Progress</option>
+                                        <option value="Blocked" selected="@(task.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.Blocked)">Blocked</option>
+                                        <option value="Done" selected="@(task.Status == AspnetCoreMvcFull.Entities.ProjectTaskStatus.Done)">Done</option>
+                                      </select>
+                                      <button type="submit" class="btn btn-sm btn-outline-primary">Save Status</button>
+                                    </form>
+                                  }
+
+                                  @if (Model.CanEdit)
+                                  {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            data-bs-toggle="modal" data-bs-target="#editTaskModal"
+                                            data-task-id="@task.Id"
+                                            data-task-title="@task.Title"
+                                            data-task-desc="@(task.Description ?? "")"
+                                            data-task-assignee="@(task.AssigneeId?.ToString() ?? "")"
+                                            data-task-due="@task.DueDate.ToString("yyyy-MM-dd")"
+                                            data-task-status="@task.Status"
+                                            data-task-rowver="@rowVerBase64">
+                                      <i class="bx bx-edit-alt"></i>
+                                    </button>
+                                    @if (task.Status != AspnetCoreMvcFull.Entities.ProjectTaskStatus.Cancelled)
+                                    {
+                                      <form asp-action="CancelTask" method="post" class="d-inline"
+                                            onsubmit="return confirm('Cancel this task? Cancelled tasks are excluded from derived progress calculations.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                                        <input type="hidden" name="taskId" value="@task.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Cancel Task">
+                                          <i class="bx bx-x-circle"></i>
+                                        </button>
+                                      </form>
+                                    }
+                                  }
+                                </div>
+                              </td>
+                            </tr>
+                          }
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress Log Tab (Week 5) -->
+        <div class="tab-pane fade @(isProgressActive ? "show active" : "")" id="navs-progress" role="tabpanel">
+          <div class="row">
+            <!-- Left Column: Mode Switch & Update Form (for Lead/Admin) -->
+            <div class="col-lg-5 col-12 mb-4">
+              <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-light py-3">
+                  <h6 class="mb-0 fw-bold">
+                    <i class="bx bx-slider-alt text-primary me-1"></i> Progress Calculation Mode
+                  </h6>
+                </div>
+                <div class="card-body pt-3">
+                  <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small text-muted">Active Mode:</span>
+                    <span class="badge bg-label-info fs-6">
+                      @(Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual ? "Manual Mode" : "Derived Mode")
+                    </span>
+                  </div>
+                  <p class="small text-muted mb-3">
+                    @if (Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual)
+                    {
+                      <span>In <strong>Manual Mode</strong>, the Project Lead enters the percentage directly with a mandatory update note. (Derived preview from current tasks/milestones: <strong>@Model.DerivedProgressPreviewPercent%</strong>).</span>
+                    }
+                    else
+                    {
+                      <span>In <strong>Derived Mode</strong>, completion percentage is automatically calculated as <code>Completed Tasks ÷ Non-Cancelled Tasks</code> (falling back to milestones if no tasks exist).</span>
+                    }
+                  </p>
+                  @if (Model.CanEdit)
+                  {
+                    var targetMode = Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual
+                      ? AspnetCoreMvcFull.Entities.ProgressMode.Derived
+                      : AspnetCoreMvcFull.Entities.ProgressMode.Manual;
+
+                    <form asp-action="SwitchProgressMode" method="post">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="projectId" value="@Model.Project.Id" />
+                      <input type="hidden" name="newMode" value="@targetMode" />
+                      <button type="submit" class="btn btn-sm btn-outline-primary w-100">
+                        <i class="bx bx-refresh me-1"></i> Switch to @targetMode Mode
+                      </button>
+                    </form>
+                  }
+                </div>
+              </div>
+
+              @if (Model.CanEdit)
+              {
+                <div class="card shadow-sm border-0">
+                  <div class="card-header bg-light py-3">
+                    <h6 class="mb-0 fw-bold">
+                      <i class="bx bx-line-chart text-primary me-1"></i> Log Progress / Status Update
+                    </h6>
+                  </div>
+                  <div class="card-body pt-3">
+                    <form asp-action="RecordProgressUpdate" method="post" id="progressUpdateForm">
+                      @Html.AntiForgeryToken()
+                      <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+
+                      <div class="mb-3">
+                        <label class="form-label small fw-semibold">Project Status <span class="text-danger">*</span></label>
+                        <select name="NewStatus" id="progressNewStatusSelect" class="form-select">
+                          <option value="NotStarted" selected="@(Model.Project.Status == AspnetCoreMvcFull.Entities.ProjectStatus.NotStarted)">Not Started</option>
+                          <option value="InProgress" selected="@(Model.Project.Status == AspnetCoreMvcFull.Entities.ProjectStatus.InProgress)">In Progress</option>
+                          <option value="OnHold" selected="@(Model.Project.Status == AspnetCoreMvcFull.Entities.ProjectStatus.OnHold)">On Hold</option>
+                          <option value="Completed" selected="@(Model.Project.Status == AspnetCoreMvcFull.Entities.ProjectStatus.Completed)">Completed</option>
+                          <option value="Cancelled" selected="@(Model.Project.Status == AspnetCoreMvcFull.Entities.ProjectStatus.Cancelled)">Cancelled</option>
+                        </select>
+                      </div>
+
+                      @if (Model.Project.ProgressMode == AspnetCoreMvcFull.Entities.ProgressMode.Manual)
+                      {
+                        <div class="mb-3">
+                          <label class="form-label small fw-semibold">Progress Percentage (0–100%) <span class="text-danger">*</span></label>
+                          <input type="number" name="NewProgressPercent" id="progressNewPercentInput" class="form-control"
+                                 min="0" max="100" value="@Model.Project.ProgressPercent" required />
+                        </div>
+                      }
+                      else
+                      {
+                        <div class="mb-3">
+                          <label class="form-label small fw-semibold">Derived Progress (%)</label>
+                          <input type="text" class="form-control bg-light" value="@Model.DerivedProgressPreviewPercent% (Auto-Derived)" readonly />
+                        </div>
+                      }
+
+                      <div class="mb-3">
+                        <label class="form-label small fw-semibold">Effective Date <span class="text-danger">*</span></label>
+                        <input type="date" name="EffectiveDate" class="form-control" value="@today.ToString("yyyy-MM-dd")" required />
+                      </div>
+
+                      <div class="mb-3">
+                        <label class="form-label small fw-semibold">Update Note (3 to 1000 characters) <span class="text-danger">*</span></label>
+                        <textarea name="Note" class="form-control" rows="3" minlength="3" maxlength="1000" required
+                                  placeholder="Describe what changed, accomplishments, blockers, or rationale..."></textarea>
+                      </div>
+
+                      <!-- Incomplete Tasks/Milestones Completion Warning Box -->
+                      @if (Model.OpenTasksCount > 0 || Model.IncompleteMilestonesCount > 0)
+                      {
+                        <div id="incompleteCompletionWarningBox" class="alert alert-warning d-none mb-3">
+                          <div class="fw-bold small mb-1">
+                            <i class="bx bx-error me-1"></i> Incomplete Deliverables Warning
+                          </div>
+                          <p class="small mb-2">
+                            This project still has <strong>@Model.OpenTasksCount open task(s)</strong> and
+                            <strong>@Model.IncompleteMilestonesCount incomplete milestone(s)</strong>.
+                          </p>
+                          <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="ConfirmCompleteWithIncompleteItems" value="true" id="confirmIncompleteCheck" />
+                            <label class="form-check-label small fw-semibold" for="confirmIncompleteCheck">
+                              I confirm marking this project Completed despite incomplete tasks/milestones (sets progress to 100%).
+                            </label>
+                          </div>
+                        </div>
+                      }
+
+                      <button type="submit" class="btn btn-primary w-100">
+                        <i class="bx bx-save me-1"></i> Append Progress Update
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Right Column: Append-Only Progress Update Timeline -->
+            <div class="col-lg-7 col-12 mb-4">
+              <div class="card shadow-sm border-0">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center py-3">
+                  <div>
+                    <h6 class="mb-0 fw-bold">
+                      <i class="bx bx-history text-primary me-1"></i> Append-Only Progress Update Timeline
+                    </h6>
+                    <small class="text-muted">Immutable chronological history of manual updates and derived recalculations.</small>
+                  </div>
+                  <span class="badge bg-label-primary"><i class="bx bx-lock-alt me-1"></i>Append-Only</span>
+                </div>
+                <div class="card-body">
+                  @if (Model.ProgressUpdates.Count == 0)
+                  {
+                    <div class="text-center py-5 text-muted">
+                      <i class="bx bx-line-chart fs-1 d-block mb-2 text-secondary"></i>
+                      <span class="fw-semibold d-block">No progress updates logged yet.</span>
+                    </div>
+                  }
+                  else
+                  {
+                    <ul class="list-group list-group-flush">
+                      @foreach (var pu in Model.ProgressUpdates)
+                      {
+                        <li class="list-group-item px-0 py-3">
+                          <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                            <div>
+                              <span class="badge bg-primary me-1">@pu.ProgressPercent%</span>
+                              <span class="badge bg-label-secondary me-1">@pu.StatusAtTime</span>
+                              @if (pu.IsAutomated)
+                              {
+                                <span class="badge bg-label-info font-size-xs">Auto-Derived</span>
+                              }
+                              else
+                              {
+                                <span class="badge bg-label-success font-size-xs">Manual Note</span>
+                              }
+                            </div>
+                            <small class="text-muted">
+                              Effective: <strong>@pu.EffectiveDate.ToString("MMM dd, yyyy")</strong>
+                              (Logged @pu.CreatedAt.ToString("MMM dd, HH:mm") UTC by <strong>@(pu.CreatedBy?.Name ?? "System")</strong>)
+                            </small>
+                          </div>
+                          <p class="mb-0 small text-body mt-1">@pu.Note</p>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reassignments Tab (Week 4) -->
+        <div class="tab-pane fade @(isReassignmentsActive ? "show active" : "")" id="navs-reassignments" role="tabpanel">
+          <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+              <div>
+                <h6 class="mb-0 fw-bold">
+                  <i class="bx bx-transfer-alt text-primary me-1"></i> Project Reassignment History (Moves In &amp; Out)
+                </h6>
+                <small class="text-muted">Complete append-only timeline of all staff transfers, additions, and removals involving @Model.Project.Code.</small>
+              </div>
+              @if (Model.CanManageTeam)
+              {
+                <a asp-controller="Reassignments" asp-action="Wizard" asp-route-fromProjectId="@Model.Project.Id" class="btn btn-sm btn-primary">
+                  <i class="bx bx-transfer me-1"></i> Launch Reassignment Wizard
+                </a>
+              }
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive text-nowrap">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Employee</th>
+                      <th>Direction</th>
+                      <th>From → To</th>
+                      <th>Effective Date</th>
+                      <th>Reason &amp; Tasks</th>
+                      <th>Performed By</th>
+                      <th>Timestamp (UTC)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @if (Model.Reassignments.Count == 0)
+                    {
+                      <tr>
+                        <td colspan="7" class="text-center py-5 text-muted">
+                          <i class="bx bx-transfer-alt fs-1 d-block mb-2 text-secondary"></i>
+                          <span class="fw-semibold d-block">No reassignments recorded for this project yet.</span>
+                        </td>
+                      </tr>
+                    }
+                    else
+                    {
+                      @foreach (var r in Model.Reassignments)
+                      {
+                        bool movedIn = r.ToProjectId == Model.Project.Id;
+                        bool movedOut = r.FromProjectId == Model.Project.Id;
+                        <tr>
+                          <td>
+                            @if (Model.CanViewEmployeeProfiles || Model.CurrentUserId == r.EmployeeId)
+                            {
+                              <a asp-controller="Employees" asp-action="Details" asp-route-id="@r.EmployeeId" class="fw-semibold text-body d-block">
+                                @r.EmployeeName
+                              </a>
+                            }
+                            else
+                            {
+                              <span class="fw-semibold d-block">@r.EmployeeName</span>
+                            }
+                            <small class="text-muted">@r.EmployeeDepartment</small>
+                          </td>
+                          <td>
+                            @if (movedIn && r.FromProjectId.HasValue)
+                            {
+                              <span class="badge bg-label-success"><i class="bx bx-log-in-circle me-1"></i>Transferred In</span>
+                            }
+                            else if (movedIn)
+                            {
+                              <span class="badge bg-label-info"><i class="bx bx-user-plus me-1"></i>Assigned</span>
+                            }
+                            else if (movedOut && r.ToProjectId.HasValue)
+                            {
+                              <span class="badge bg-label-warning"><i class="bx bx-log-out-circle me-1"></i>Transferred Out</span>
+                            }
+                            else
+                            {
+                              <span class="badge bg-label-secondary"><i class="bx bx-user-minus me-1"></i>Removed</span>
+                            }
+                          </td>
+                          <td>
+                            <span class="font-monospace small">@(r.FromProjectCode ?? "None")</span>
+                            <i class="bx bx-right-arrow-alt text-primary mx-1"></i>
+                            <span class="font-monospace fw-bold small">@(r.ToProjectCode ?? "None")</span>
+                            @if (!string.IsNullOrWhiteSpace(r.NewRoleName))
+                            {
+                              <span class="badge bg-label-primary font-size-xs ms-1">@r.NewRoleName</span>
+                            }
+                          </td>
+                          <td class="fw-semibold">@r.EffectiveDate.ToString("MMM dd, yyyy")</td>
+                          <td style="max-width: 300px;" class="text-wrap small">
+                            @r.Reason
+                            @if (r.OpenTasksAffectedCount > 0)
+                            {
+                              <span class="badge bg-label-warning font-size-xs d-inline-block mt-1">
+                                @r.OpenTasksAffectedCount Task(s): @r.TasksHandling
+                              </span>
+                            }
+                          </td>
+                          <td class="small fw-semibold">@r.PerformedByName</td>
+                          <td class="small text-muted">@r.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -894,6 +1570,192 @@
 }
 
 <!-- Archive Modal -->
+@if (Model.CanEdit)
+{
+  <!-- Add Milestone Modal -->
+  <div class="modal fade" id="addMilestoneModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form asp-action="SaveMilestone" method="post">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title fw-bold">Add Project Milestone</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Milestone Title <span class="text-danger">*</span></label>
+              <input type="text" name="Title" class="form-control" maxlength="200" required placeholder="e.g., Architecture Sign-Off & Security Review" />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Due Date <span class="text-danger">*</span></label>
+              <input type="date" name="DueDate" class="form-control" value="@today.AddDays(14).ToString("yyyy-MM-dd")" required />
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="Completed" value="true" id="addMsCompletedCheck" />
+              <label class="form-check-label small" for="addMsCompletedCheck">Mark as already completed</label>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Milestone</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Milestone Modal -->
+  <div class="modal fade" id="editMilestoneModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form asp-action="SaveMilestone" method="post">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+          <input type="hidden" name="MilestoneId" id="editMilestoneIdInput" />
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title fw-bold">Edit Project Milestone</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Milestone Title <span class="text-danger">*</span></label>
+              <input type="text" name="Title" id="editMilestoneTitleInput" class="form-control" maxlength="200" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Due Date <span class="text-danger">*</span></label>
+              <input type="date" name="DueDate" id="editMilestoneDueInput" class="form-control" required />
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="Completed" value="true" id="editMilestoneCompletedCheck" />
+              <label class="form-check-label small" for="editMilestoneCompletedCheck">Completed</label>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Task Modal -->
+  <div class="modal fade" id="addTaskModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form asp-action="SaveTask" method="post">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title fw-bold">Create Project Task</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Task Title <span class="text-danger">*</span></label>
+              <input type="text" name="Title" class="form-control" maxlength="200" required placeholder="e.g., Implement OAuth2 Token Validation" />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Description (Optional)</label>
+              <textarea name="Description" class="form-control" rows="2" maxlength="2000"></textarea>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-6 mb-3">
+                <label class="form-label small fw-semibold">Assignee (Active Team Members)</label>
+                <select name="AssigneeId" class="form-select">
+                  <option value="">-- Unassigned --</option>
+                  @foreach (var member in Model.ActiveTeamMemberOptions)
+                  {
+                    <option value="@member.Value">@member.Text</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="form-label small fw-semibold">Due Date <span class="text-danger">*</span></label>
+                <input type="date" name="DueDate" class="form-control" value="@today.AddDays(7).ToString("yyyy-MM-dd")" required />
+              </div>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold">Initial Status</label>
+              <select name="Status" class="form-select">
+                <option value="ToDo">To Do</option>
+                <option value="InProgress">In Progress</option>
+                <option value="Blocked">Blocked</option>
+                <option value="Done">Done</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Task</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Task Modal -->
+  <div class="modal fade" id="editTaskModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form asp-action="SaveTask" method="post">
+          @Html.AntiForgeryToken()
+          <input type="hidden" name="ProjectId" value="@Model.Project.Id" />
+          <input type="hidden" name="TaskId" id="editTaskIdInput" />
+          <input type="hidden" name="RowVersion" id="editTaskRowVerInput" />
+          <div class="modal-header border-0 pb-0">
+            <h5 class="modal-title fw-bold">Edit Project Task</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Task Title <span class="text-danger">*</span></label>
+              <input type="text" name="Title" id="editTaskTitleInput" class="form-control" maxlength="200" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Description</label>
+              <textarea name="Description" id="editTaskDescInput" class="form-control" rows="2" maxlength="2000"></textarea>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-6 mb-3">
+                <label class="form-label small fw-semibold">Assignee (Active Team Members)</label>
+                <select name="AssigneeId" id="editTaskAssigneeSelect" class="form-select">
+                  <option value="">-- Unassigned --</option>
+                  @foreach (var member in Model.ActiveTeamMemberOptions)
+                  {
+                    <option value="@member.Value">@member.Text</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="form-label small fw-semibold">Due Date <span class="text-danger">*</span></label>
+                <input type="date" name="DueDate" id="editTaskDueInput" class="form-control" required />
+              </div>
+            </div>
+            <div>
+              <label class="form-label small fw-semibold">Status</label>
+              <select name="Status" id="editTaskStatusSelect" class="form-select">
+                <option value="ToDo">To Do</option>
+                <option value="InProgress">In Progress</option>
+                <option value="Blocked">Blocked</option>
+                <option value="Done">Done</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer border-0 pt-0">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Task</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Archive Modal -->
 @if (Model.CanArchive && !Model.Project.IsArchived)
 {
   <div class="modal fade" id="detailArchiveModal" tabindex="-1" aria-hidden="true">
@@ -978,6 +1840,53 @@
             roleSelect.value = currentRoleId;
           }
         });
+      }
+
+      // Edit Milestone Modal wiring
+      const editMsModal = document.getElementById('editMilestoneModal');
+      if (editMsModal) {
+        editMsModal.addEventListener('show.bs.modal', function (event) {
+          const btn = event.relatedTarget;
+          if (!btn) return;
+          document.getElementById('editMilestoneIdInput').value = btn.getAttribute('data-milestone-id');
+          document.getElementById('editMilestoneTitleInput').value = btn.getAttribute('data-milestone-title');
+          document.getElementById('editMilestoneDueInput').value = btn.getAttribute('data-milestone-due');
+          document.getElementById('editMilestoneCompletedCheck').checked = btn.getAttribute('data-milestone-completed') === 'true';
+        });
+      }
+
+      // Edit Task Modal wiring
+      const editTaskModal = document.getElementById('editTaskModal');
+      if (editTaskModal) {
+        editTaskModal.addEventListener('show.bs.modal', function (event) {
+          const btn = event.relatedTarget;
+          if (!btn) return;
+          document.getElementById('editTaskIdInput').value = btn.getAttribute('data-task-id');
+          document.getElementById('editTaskTitleInput').value = btn.getAttribute('data-task-title');
+          document.getElementById('editTaskDescInput').value = btn.getAttribute('data-task-desc') || '';
+          document.getElementById('editTaskAssigneeSelect').value = btn.getAttribute('data-task-assignee') || '';
+          document.getElementById('editTaskDueInput').value = btn.getAttribute('data-task-due');
+          document.getElementById('editTaskStatusSelect').value = btn.getAttribute('data-task-status');
+          document.getElementById('editTaskRowVerInput').value = btn.getAttribute('data-task-rowver') || '';
+        });
+      }
+
+      // Incomplete deliverables warning when selecting Completed status
+      const statusSelect = document.getElementById('progressNewStatusSelect');
+      const warnBox = document.getElementById('incompleteCompletionWarningBox');
+      const percentInput = document.getElementById('progressNewPercentInput');
+      if (statusSelect) {
+        function checkCompletionWarning() {
+          const isCompleted = statusSelect.value === 'Completed';
+          if (warnBox) {
+            warnBox.classList.toggle('d-none', !isCompleted);
+          }
+          if (isCompleted && percentInput) {
+            percentInput.value = '100';
+          }
+        }
+        statusSelect.addEventListener('change', checkCompletionWarning);
+        checkCompletionWarning();
       }
     });
   </script>

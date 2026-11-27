@@ -40,9 +40,9 @@
       </a>
     </li>
 
-    @if (isEmployeeOnly)
+    @if (isAuthenticated)
     {
-      <li class='menu-item@(currentPage.StartsWith("/MyTasks") ? " active" : "")'>
+      <li class='menu-item@(currentPage.StartsWith("/MyTasks") || currentPage.StartsWith("/Tasks") ? " active" : "")'>
         <a asp-controller="Tasks" asp-action="MyTasks" class="menu-link">
           <i class="menu-icon icon-base bx bx-check-square"></i>
           <div class="text-truncate">My Tasks</div>
@@ -121,7 +121,7 @@
       </a>
     </li>
 
-    @if (isManager || !isAuthenticated)
+    @if (isViewer || !isAuthenticated)
     {
       <li class='menu-item@(currentPage.StartsWith("/Reassignments") ? " active open" : "")'>
         <a href="javascript:void(0);" class="menu-link menu-toggle">
@@ -129,11 +129,14 @@
           <div class="text-truncate">Reassignments</div>
         </a>
         <ul class="menu-sub">
-          <li class='menu-item@(currentPage == "/Reassignments/Wizard" || currentPage == "/Reassignments/Create" ? " active" : "")'>
-            <a asp-controller="Reassignments" asp-action="Wizard" class="menu-link">
-              <div class="text-truncate">Reassign Employee</div>
-            </a>
-          </li>
+          @if (isManager || !isAuthenticated)
+          {
+            <li class='menu-item@(currentPage == "/Reassignments/Wizard" || currentPage == "/Reassignments/Create" ? " active" : "")'>
+              <a asp-controller="Reassignments" asp-action="Wizard" class="menu-link">
+                <div class="text-truncate">Reassign Employee</div>
+              </a>
+            </li>
+          }
           <li class='menu-item@(currentPage == "/Reassignments" || currentPage == "/Reassignments/Index" ? " active" : "")'>
             <a asp-controller="Reassignments" asp-action="Index" class="menu-link">
               <div class="text-truncate">Transfer History</div>
@@ -142,6 +145,13 @@
         </ul>
       </li>
     }
+
+    <li class='menu-item@(currentPage.StartsWith("/Notifications") ? " active" : "")'>
+      <a asp-controller="Notifications" asp-action="Index" class="menu-link">
+        <i class="menu-icon icon-base bx bx-bell"></i>
+        <div class="text-truncate">Notifications</div>
+      </a>
+    </li>
 
     <!-- REPORTS -->
     @if (isViewer || !isAuthenticated)
