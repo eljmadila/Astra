@@ -12,7 +12,8 @@ public class AuditSaveChangesInterceptor : SaveChangesInterceptor
     {
         "PasswordHash",
         "SecurityStamp",
-        "ConcurrencyStamp"
+        "ConcurrencyStamp",
+        "Image"
     };
 
     public AuditSaveChangesInterceptor(IHttpContextAccessor httpContextAccessor)

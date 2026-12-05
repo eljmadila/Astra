@@ -88,3 +88,18 @@ The web application emits the following headers on all responses:
 * **Development**: Managed via .NET User Secrets (`dotnet user-secrets`).
 * **Docker / CI / Production**: Injected via environment variables (see [`.env.example`](file:///c:/Users/Elyamine%20Madila/OneDrive/Documents/attain002/.env.example)).
 * Secrets must **never** be committed to version control.
+
+---
+
+## 6. Week 7 Security Audit & Verification Results (v1.0.0)
+
+| Check | Status | Verification Evidence |
+|---|---|---|
+| **NuGet Vulnerability Scan** | **PASS (0 issues)** | `System.Security.Cryptography.Pkcs` pinned to `10.0.15`; `dotnet list package --vulnerable --include-transitive` reports 0 vulnerable packages. |
+| **Role × Route & Deny-by-Default** | **PASS** | Verified by `Week7HardeningAndE2ETests.RoleByRoute_AuthorizationPolicies_AreStrictlyEnforced` (Admin-only, Viewer+, and explicit `[Authorize]`). |
+| **Template Surface Removal** | **PASS** | 8 unused Sneat demo controllers and view folders removed; asserted absent in compiled assembly. |
+| **CSRF & Rate Limiting** | **PASS** | Global `AutoValidateAntiforgeryTokenAttribute`, zero `[IgnoreAntiforgeryToken]`, and `AuthRateLimit` fixed-window limiter on `POST /Auth/Login` and `POST /Auth/ForgotPassword`. |
+| **XSS & Formula Injection** | **PASS** | Razor auto-encoding, `WebUtility.HtmlEncode` across all `EmailTemplateBuilder` templates, and leading-apostrophe sanitization in `ReportExportService` `.xlsx` exports. |
+| **Production Seed & Password Policy** | **PASS** | `DbInitializer.InitializeAsync(..., seedDemoData: false)` skips demo accounts/projects in Production; strict 12-char complex password policy enforced outside Development. |
+| **Security Headers & Correlation ID** | **PASS** | `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and `X-Correlation-ID` emitted on all responses. |
+| **Health & Error Handling** | **PASS** | Anonymous `GET /health` liveness endpoint active; Production routes unhandled errors to `/Home/Error` without leaking stack traces or SQL exceptions. |

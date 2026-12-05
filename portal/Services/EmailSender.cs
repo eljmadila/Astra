@@ -1,5 +1,7 @@
-using AspnetCoreMvcFull.Data;
-using AspnetCoreMvcFull.Entities;
+using System.Net;
+using System.Net.Mail;
+using System.Text;
+using Microsoft.Extensions.Options;
 
 namespace AspnetCoreMvcFull.Services;
 
@@ -8,45 +10,76 @@ public interface IEmailSender
     Task SendEmailAsync(string toEmail, string subject, string htmlMessage, CancellationToken cancellationToken = default);
 }
 
-public class DevEmailSender : IEmailSender
+public sealed class EmailSettings
 {
-    private readonly ApplicationDbContext _context;
-    private readonly ILogger<DevEmailSender> _logger;
+    public string SmtpHost { get; set; } = string.Empty;
+    public int SmtpPort { get; set; } = 25;
+    public string FromEmail { get; set; } = string.Empty;
+    public string FromName { get; set; } = "Astra Portal";
+    public bool EnableSsl { get; set; }
+    public string? UserName { get; set; }
+    public string? Password { get; set; }
+    public int TimeoutSeconds { get; set; } = 15;
+}
 
-    public DevEmailSender(ApplicationDbContext context, ILogger<DevEmailSender> logger)
+public sealed class SmtpEmailSender : IEmailSender
+{
+    private readonly EmailSettings _settings;
+
+    public SmtpEmailSender(IOptions<EmailSettings> settings)
     {
-        _context = context;
-        _logger = logger;
+        _settings = settings.Value;
     }
 
     public async Task SendEmailAsync(string toEmail, string subject, string htmlMessage, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("================ EMAIL DISPATCH (DEV OUTBOX) ================");
-        _logger.LogInformation("To: {ToEmail}", toEmail);
-        _logger.LogInformation("Subject: {Subject}", subject);
-        _logger.LogInformation("Body: {Body}", htmlMessage);
-        _logger.LogInformation("==============================================================");
-
-        // If called from NotificationService outbox processor, the EmailOutboxItem is already tracked by DbContext.
-        var alreadyTracked = _context.ChangeTracker
-            .Entries<EmailOutboxItem>()
-            .Any(e => e.Entity.ToAddress == toEmail && e.Entity.Subject == subject);
-
-        if (!alreadyTracked)
+        if (string.IsNullOrWhiteSpace(_settings.SmtpHost))
         {
-            var outboxItem = new EmailOutboxItem
-            {
-                ToAddress = toEmail,
-                Subject = subject,
-                Body = htmlMessage,
-                Status = OutboxStatus.Sent,
-                Attempts = 1,
-                CreatedAt = DateTime.UtcNow,
-                SentAt = DateTime.UtcNow
-            };
-
-            _context.EmailOutbox.Add(outboxItem);
-            await _context.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException("EmailSettings:SmtpHost must be configured to send email.");
         }
+
+        if (string.IsNullOrWhiteSpace(_settings.FromEmail))
+        {
+            throw new InvalidOperationException("EmailSettings:FromEmail must be configured to send email.");
+        }
+
+        if (_settings.SmtpPort is < 1 or > 65535 || _settings.TimeoutSeconds < 1)
+        {
+            throw new InvalidOperationException("EmailSettings:SmtpPort and TimeoutSeconds must be valid positive values.");
+        }
+
+        var hasUserName = !string.IsNullOrWhiteSpace(_settings.UserName);
+        var hasPassword = !string.IsNullOrWhiteSpace(_settings.Password);
+        if (hasUserName != hasPassword)
+        {
+            throw new InvalidOperationException("EmailSettings:UserName and Password must be configured together.");
+        }
+
+        using var message = new MailMessage
+        {
+            From = new MailAddress(_settings.FromEmail, _settings.FromName, Encoding.UTF8),
+            Subject = subject,
+            Body = htmlMessage,
+            IsBodyHtml = true,
+            SubjectEncoding = Encoding.UTF8,
+            BodyEncoding = Encoding.UTF8
+        };
+        message.To.Add(new MailAddress(toEmail));
+
+        using var client = new SmtpClient(_settings.SmtpHost, _settings.SmtpPort)
+        {
+            EnableSsl = _settings.EnableSsl,
+            UseDefaultCredentials = false,
+            Timeout = checked(_settings.TimeoutSeconds * 1000)
+        };
+
+        if (hasUserName)
+        {
+            client.Credentials = new NetworkCredential(_settings.UserName, _settings.Password);
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(_settings.TimeoutSeconds));
+        await client.SendMailAsync(message, timeoutCts.Token);
     }
 }

@@ -35,7 +35,17 @@ public class DashboardsController : Controller
         bool isPortfolioDashboard = isAdmin || isManager || isViewer;
 
         string roleName = isAdmin ? "Admin" : isManager ? "Manager" : isViewer ? "Viewer" : "Employee";
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var displayNow = DateTime.UtcNow;
+        if (!string.IsNullOrWhiteSpace(_healthService.Options.DisplayTimeZone) &&
+            TimeZoneInfo.TryFindSystemTimeZoneById(_healthService.Options.DisplayTimeZone, out var displayTz))
+        {
+            displayNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, displayTz);
+        }
+        else
+        {
+            displayNow = DateTime.Now;
+        }
+        var today = DateOnly.FromDateTime(displayNow);
 
         var currentUser = userId.HasValue
             ? await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Value, cancellationToken)
@@ -47,6 +57,7 @@ public class DashboardsController : Controller
             CurrentUserName = currentUser?.Name ?? User.Identity?.Name ?? "User",
             CurrentRoleName = roleName,
             DisplayTimeZone = _healthService.Options.DisplayTimeZone,
+            CurrentDisplayDate = displayNow.ToString("dddd, dd MMMM yyyy"),
             AtRiskRuleTooltip = _healthService.GetAtRiskRuleExplanation()
         };
 

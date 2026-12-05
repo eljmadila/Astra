@@ -207,3 +207,21 @@ This document records all architectural, architectural-compromise, and requireme
 * **Context:** Developer and reviewer workstations on Windows may not have the optional SQL Server Express LocalDB runtime (`SqlLocalDB.exe`) or Docker Desktop installed.
 * **Decision:** Configured `Program.cs` to detect at startup whether `(localdb)` is specified in the connection string while `SqlLocalDB.exe` is absent on the host machine; when absent, it automatically falls back to `UseInMemoryDatabase("AstraDb")` and executes `DbInitializer.InitializeAsync` to seed the full demonstration dataset.
 * **Rationale:** Ensures zero-friction local startup on any Windows machine while preserving full SQL Server relational execution whenever SQL Server or Docker is present.
+
+---
+
+### DECISION-023: Unified Branded HTML Email Builder (`EmailTemplateBuilder`) & Native Mailpit Support
+* **Date:** 2026-12-05
+* **Status:** Accepted
+* **Context:** Reassignment notices, password resets, and onboarding emails originally used ad-hoc inline HTML strings, and Windows workstations without Docker needed a reliable local SMTP catcher.
+* **Decision:** Centralized all outbound email composition in `EmailTemplateBuilder` using table-based responsive HTML matching the **ASTRA CORE — GOVERNANCE PORTAL** brand lockup with strict `WebUtility.HtmlEncode` escaping. Standardized local SMTP testing on native Windows Mailpit (`localhost:1025` / `http://localhost:8025`) matching Docker Compose's Mailpit port.
+* **Rationale:** Guarantees consistent corporate presentation across Outlook, Gmail, Apple Mail, and Mailpit, prevents HTML injection in emails, and removes any hard dependency on Docker for local development.
+
+---
+
+### DECISION-024: Environment-Aware Production Hardening & Zero-Vulnerability Dependency Pinning
+* **Date:** 2026-12-05
+* **Status:** Accepted
+* **Context:** Week 7 hardening requires eliminating transitive NuGet vulnerabilities (`NU1902`/`NU1903` in `System.Security.Cryptography.Pkcs`), preventing demo accounts/projects from ever seeding in Production, enforcing CSP + rate limiting, and stripping unused template demo routes.
+* **Decision:** Pinned `System.Security.Cryptography.Pkcs` to `10.0.15`, gated demo user/project seeding behind `seedDemoData` (`IsDevelopment()` or explicit `Astra:SeedDemoData=true`), enforced strict 12-character password complexity outside Development, enabled ASP.NET Core per-IP `AuthRateLimit` + `Content-Security-Policy` + `/health`, and deleted all 8 unused Sneat demo controllers and view directories.
+* **Rationale:** Minimizes attack surface and achieves a zero-warning, zero-vulnerability `v1.0.0` release candidate without disrupting developer ergonomics in local Development.

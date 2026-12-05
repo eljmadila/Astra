@@ -1,9 +1,12 @@
+using System.Net;
+using System.Net.Mail;
 using AspnetCoreMvcFull.Entities;
 using AspnetCoreMvcFull.Services;
 using AspnetCoreMvcFull.ViewModels.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AspnetCoreMvcFull.Controllers;
 
@@ -45,6 +48,7 @@ public class AuthController : Controller
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("AuthRateLimit")]
     public async Task<IActionResult> Login(LoginViewModel model, string? returnUrl = null)
     {
         ViewData["ReturnUrl"] = returnUrl;
@@ -169,7 +173,8 @@ public class AuthController : Controller
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
+    [EnableRateLimiting("AuthRateLimit")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model, CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid)
         {
@@ -182,17 +187,51 @@ public class AuthController : Controller
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var callbackUrl = Url.Action(nameof(ResetPassword), "Auth", new { token, email = user.Email }, Request.Scheme);
 
-            await _emailSender.SendEmailAsync(
-                user.Email!,
-                "Reset your Astra Password",
-                $"Hello {user.Name},<br/><br/>You requested a password reset. Click the link below to set a new password:<br/><br/><a href='{callbackUrl}'>Reset Password</a><br/><br/>This link will expire in 2 hours."
-            );
+            if (string.IsNullOrWhiteSpace(callbackUrl))
+            {
+                throw new InvalidOperationException("Could not generate the password reset URL.");
+            }
 
-            await _auditService.LogAsync("PasswordResetRequested", "ApplicationUser", user.Id.ToString(), new { Email = user.Email }, user.Id);
+            var message = EmailTemplateBuilder.BuildPasswordResetEmail(
+                recipientName: user.Name,
+                resetUrl: callbackUrl,
+                expiryHours: 2);
+            try
+            {
+                await _emailSender.SendEmailAsync(
+                    user.Email!,
+                    "Reset your Astra Password",
+                    message,
+                    cancellationToken);
+            }
+            catch (SmtpException ex)
+            {
+                _logger.LogError(ex, "Password reset email delivery failed for user {UserId}.", user.Id);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Password reset email delivery timed out for user {UserId}.", user.Id);
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger.LogError(ex, "Password reset email delivery is not configured for user {UserId}.", user.Id);
+            }
+            catch (FormatException ex)
+            {
+                _logger.LogError(ex, "Password reset email configuration contains an invalid address for user {UserId}.", user.Id);
+            }
+
+            await _auditService.LogAsync(
+                "PasswordResetRequested",
+                "ApplicationUser",
+                user.Id.ToString(),
+                new { Email = user.Email },
+                user.Id,
+                cancellationToken);
         }
 
         // Generic message regardless of whether user was found (prevent enumeration)
-        TempData["SuccessMessage"] = "If an active account exists with that email, a password reset link has been dispatched.";
+        TempData["SuccessMessage"] = "For security, we do not disclose whether the address is registered. If you do not receive an email shortly, contact your portal administrator.";
         return RedirectToAction(nameof(Login));
     }
 

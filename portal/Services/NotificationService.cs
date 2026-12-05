@@ -36,6 +36,8 @@ public interface INotificationService
 
     Task<List<EmailOutboxItem>> GetEmailOutboxItemsAsync(OutboxStatus? statusFilter = null, int take = 100, CancellationToken cancellationToken = default);
 
+    Task<List<EmailOutboxItem>> GetRetryableEmailOutboxItemsAsync(int take = 100, CancellationToken cancellationToken = default);
+
     Task MarkAsReadAsync(int notificationId, int userId, CancellationToken cancellationToken = default);
 
     Task MarkAllAsReadAsync(int userId, CancellationToken cancellationToken = default);
@@ -130,26 +132,33 @@ public class NotificationService : INotificationService
 
             if (!string.IsNullOrWhiteSpace(recipient.Email))
             {
-                var emailBody = $@"
-<div style='font-family: Inter, Arial, sans-serif; color: #1e293b;'>
-  <h3 style='color: #4f46e5;'>{System.Net.WebUtility.HtmlEncode(title)}</h3>
-  <p>{System.Net.WebUtility.HtmlEncode(prefix)} <strong>{System.Net.WebUtility.HtmlEncode(movementSummary)}</strong>.</p>
-  <ul>
-    <li><strong>Employee:</strong> {System.Net.WebUtility.HtmlEncode(employee.Name)} ({System.Net.WebUtility.HtmlEncode(employee.Department)})</li>
-    <li><strong>From Project:</strong> {System.Net.WebUtility.HtmlEncode(fromProject is not null ? $"{fromProject.Code} — {fromProject.Name}" : "None (Unassigned)")}</li>
-    <li><strong>To Project:</strong> {System.Net.WebUtility.HtmlEncode(toProject is not null ? $"{toProject.Code} — {toProject.Name}" : "None (Removed)")}</li>
-    {(newRole is not null ? $"<li><strong>New Role:</strong> {System.Net.WebUtility.HtmlEncode(newRole.Name)}</li>" : "")}
-    <li><strong>Effective Date:</strong> {reassignment.EffectiveDate:MMMM dd, yyyy}</li>
-    <li><strong>Performed By:</strong> {System.Net.WebUtility.HtmlEncode(performedBy.Name)}</li>
-    <li><strong>Reason:</strong> {System.Net.WebUtility.HtmlEncode(reassignment.Reason)}</li>
-  </ul>
-</div>";
+                var categoryLabel = (fromProject, toProject) switch
+                {
+                    (not null, not null) => "Project Transfer",
+                    (null, not null) => "New Assignment",
+                    (not null, null) => "Assignment Ended",
+                    _ => "Staffing Notice"
+                };
+
+                var emailBody = EmailTemplateBuilder.BuildReassignmentEmail(
+                    recipientName: recipient.Name,
+                    categoryLabel: categoryLabel,
+                    title: title,
+                    introSentence: $"{prefix} {movementSummary}.",
+                    employeeName: employee.Name,
+                    employeeDepartment: employee.Department,
+                    fromProjectLabel: fromProject is not null ? $"{fromProject.Code} — {fromProject.Name}" : "None (Unassigned)",
+                    toProjectLabel: toProject is not null ? $"{toProject.Code} — {toProject.Name}" : "None (Removed)",
+                    newRoleName: newRole?.Name,
+                    effectiveDate: reassignment.EffectiveDate,
+                    performedByName: performedBy.Name,
+                    reason: reassignment.Reason);
 
                 var outboxItem = new EmailOutboxItem
                 {
                     ToAddress = recipient.Email,
                     Subject = $"[Astra Staffing] {title}",
-                    Body = emailBody.Trim(),
+                    Body = emailBody,
                     Status = OutboxStatus.Pending,
                     Attempts = 0,
                     CreatedAt = now
@@ -231,6 +240,7 @@ public class NotificationService : INotificationService
             item.Status = OutboxStatus.Failed;
             item.LastError = ex.Message.Length > 1900 ? ex.Message[..1900] : ex.Message;
             await _context.SaveChangesAsync(cancellationToken);
+            _logger.LogWarning(ex, "Email outbox retry failed for item #{OutboxId} (Attempt {Attempts}).", item.Id, item.Attempts);
             return false;
         }
     }
@@ -271,6 +281,17 @@ public class NotificationService : INotificationService
             .OrderByDescending(e => e.CreatedAt)
             .ThenByDescending(e => e.Id)
             .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<EmailOutboxItem>> GetRetryableEmailOutboxItemsAsync(int take = 100, CancellationToken cancellationToken = default)
+    {
+        return await _context.EmailOutbox
+            .AsNoTracking()
+            .Where(e => e.Status == OutboxStatus.Failed && e.Attempts < 3)
+            .OrderBy(e => e.CreatedAt)
+            .ThenBy(e => e.Id)
+            .Take(Math.Clamp(take, 1, 100))
             .ToListAsync(cancellationToken);
     }
 

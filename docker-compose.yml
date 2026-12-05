@@ -19,6 +19,14 @@ services:
       timeout: 5s
       retries: 5
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: astra-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   app:
     build:
       context: .
@@ -33,11 +41,21 @@ services:
       - Astra__Admin__Password=${Astra__Admin__Password:-Astra_Admin_Init_2026!}
       - Astra__Admin__Name=${Astra__Admin__Name:-System Administrator}
       - Astra__Admin__Department=${Astra__Admin__Department:-Executive Governance}
+      - EmailSettings__SmtpHost=${EmailSettings__SmtpHost:-mailpit}
+      - EmailSettings__SmtpPort=${EmailSettings__SmtpPort:-1025}
+      - EmailSettings__FromEmail=${EmailSettings__FromEmail:-noreply@astra.internal}
+      - EmailSettings__FromName=${EmailSettings__FromName:-Astra Portal Notifications}
+      - EmailSettings__EnableSsl=${EmailSettings__EnableSsl:-false}
+      - EmailSettings__UserName=${EmailSettings__UserName:-}
+      - EmailSettings__Password=${EmailSettings__Password:-}
+      - EmailSettings__TimeoutSeconds=${EmailSettings__TimeoutSeconds:-15}
     ports:
       - "8080:8080"
     depends_on:
       sqlserver:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   mssql-data:

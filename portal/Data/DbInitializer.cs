@@ -26,7 +26,8 @@ public static class DbInitializer
         RoleManager<ApplicationRole> roleManager,
         IConfiguration configuration,
         IAuditService auditService,
-        ILogger logger)
+        ILogger logger,
+        bool seedDemoData = true)
     {
         try
         {
@@ -55,11 +56,11 @@ public static class DbInitializer
 
             // 2. Seed Initial Admin Account
             var adminEmail = configuration["Astra:Admin:Email"] ?? "admin@astra.internal";
-            var adminPassword = configuration["Astra:Admin:Password"] ?? "admin@astra.internal";
             var existingAdmin = await userManager.FindByEmailAsync(adminEmail);
 
             if (existingAdmin is null)
             {
+                var adminPassword = configuration["Astra:Admin:Password"] ?? "admin@astra.internal";
                 var adminName = configuration["Astra:Admin:Name"] ?? "System Administrator";
                 var adminDept = configuration["Astra:Admin:Department"] ?? "Executive Governance";
 
@@ -97,14 +98,30 @@ public static class DbInitializer
             }
             else
             {
-                existingAdmin.PasswordHash = userManager.PasswordHasher.HashPassword(existingAdmin, adminPassword);
-                existingAdmin.MustChangePassword = false;
-                existingAdmin.LockoutEnd = null;
-                existingAdmin.AccessFailedCount = 0;
-                await userManager.UpdateAsync(existingAdmin);
+                logger.LogInformation("Preserving existing Admin account {Email}; startup seeding does not modify its credentials or status.", adminEmail);
             }
 
-            // 3. Seed Standard Role Test Users (Manager, Employee, Viewer)
+            // 4. Seed Project Roles Lookup Table (always required in every environment)
+            foreach (var roleName in SeedProjectRoles)
+            {
+                if (!await context.ProjectRoles.AnyAsync(r => r.Name == roleName))
+                {
+                    context.ProjectRoles.Add(new ProjectRole
+                    {
+                        Name = roleName,
+                        IsActive = true
+                    });
+                }
+            }
+            await context.SaveChangesAsync();
+
+            if (!seedDemoData)
+            {
+                logger.LogInformation("Demo data seeding skipped (non-Development environment).");
+                return;
+            }
+
+            // 3. Seed Standard Role Test Users (Manager, Employee, Viewer - Development/Test only)
             var testUsers = new[]
             {
                 new { Email = "manager@astra.internal", Password = "Manager@Astra2026!", Name = "David Miller", Dept = "Engineering Operations", Role = "Manager", IsActive = true },
@@ -144,21 +161,7 @@ public static class DbInitializer
                 }
             }
 
-            // 4. Seed Project Roles Lookup Table
-            foreach (var roleName in SeedProjectRoles)
-            {
-                if (!await context.ProjectRoles.AnyAsync(r => r.Name == roleName))
-                {
-                    context.ProjectRoles.Add(new ProjectRole
-                    {
-                        Name = roleName,
-                        IsActive = true
-                    });
-                }
-            }
-            await context.SaveChangesAsync();
-
-            // 5. Seed Clients
+            // 5. Seed Clients (Development/Test only)
             if (!await context.Clients.AnyAsync())
             {
                 var clients = new List<Client>

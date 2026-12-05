@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using AspnetCoreMvcFull.Data;
 using AspnetCoreMvcFull.Data.Interceptors;
 using AspnetCoreMvcFull.Entities;
@@ -5,8 +6,10 @@ using AspnetCoreMvcFull.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
+using Serilog.Context;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -62,13 +65,25 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
 // ASP.NET Core Identity Configuration
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(options =>
 {
-    // Password Policy (Spec Section 4.1: Min 12 chars)
-    options.Password.RequiredLength = 8;
-    options.Password.RequireDigit = false;
-    options.Password.RequireLowercase = true;
-    options.Password.RequireUppercase = false;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Password.RequiredUniqueChars = 4;
+    // Password Policy (Strict 12-char complex policy in Staging/Production; dev-friendly in Development)
+    if (builder.Environment.IsDevelopment())
+    {
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequiredUniqueChars = 4;
+    }
+    else
+    {
+        options.Password.RequiredLength = 12;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Password.RequiredUniqueChars = 4;
+    }
 
     // Account Lockout Policy (Spec Section 4.1: 5 failed attempts locks for 15 mins)
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
@@ -115,10 +130,12 @@ builder.Services.AddAuthorization(options =>
 });
 
 // Application Services
+builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.Configure<AstraThresholdOptions>(builder.Configuration.GetSection("Astra:Thresholds"));
 builder.Services.AddScoped<IAuditService, AuditService>();
-builder.Services.AddScoped<IEmailSender, DevEmailSender>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddHostedService<EmailOutboxRetryWorker>();
 builder.Services.AddScoped<IOpenTaskSource, DatabaseOpenTaskSource>();
 builder.Services.AddScoped<IProgressTrackingService, ProgressTrackingService>();
 builder.Services.AddScoped<IProjectHealthService, ProjectHealthService>();
@@ -128,6 +145,30 @@ builder.Services.AddScoped<IProjectCodeGenerator, ProjectCodeGenerator>();
 builder.Services.AddScoped<IProjectScopingService, ProjectScopingService>();
 builder.Services.AddScoped<ITeamAssignmentService, TeamAssignmentService>();
 builder.Services.AddScoped<IReassignmentService, ReassignmentService>();
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+{
+    options.TokenLifespan = TimeSpan.FromHours(2);
+});
+
+// Rate Limiting for Authentication Endpoints (Brute-Force Protection)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("AuthRateLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
+// Health Checks (Liveness & Readiness)
+builder.Services.AddHealthChecks();
 
 // Global Anti-Forgery Token Validation on Mutating Requests
 builder.Services.AddControllersWithViews(options =>
@@ -148,8 +189,10 @@ using (var scope = app.Services.CreateScope())
         var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
         var auditService = services.GetRequiredService<IAuditService>();
         var logger = services.GetRequiredService<ILogger<Program>>();
+        var seedDemoData = app.Environment.IsDevelopment() ||
+                           string.Equals(app.Configuration["Astra:SeedDemoData"], "true", StringComparison.OrdinalIgnoreCase);
 
-        await DbInitializer.InitializeAsync(context, userManager, roleManager, app.Configuration, auditService, logger);
+        await DbInitializer.InitializeAsync(context, userManager, roleManager, app.Configuration, auditService, logger, seedDemoData);
     }
     catch (Exception ex)
     {
@@ -164,26 +207,52 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// Security Response Headers Middleware
+// Correlation ID + Security Response Headers Middleware
 app.Use(async (context, next) =>
 {
-    context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
-    context.Response.Headers.Append("X-Frame-Options", "DENY");
-    context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
-    context.Response.Headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    await next();
+    var correlationId = context.Request.Headers["X-Correlation-ID"].FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(correlationId) || correlationId.Length > 64)
+    {
+        correlationId = context.TraceIdentifier;
+    }
+
+    context.Response.Headers["X-Correlation-ID"] = correlationId;
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    context.Response.Headers["Content-Security-Policy"] =
+        "default-src 'self'; " +
+        "script-src 'self' 'unsafe-inline'; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+        "font-src 'self' https://fonts.gstatic.com data:; " +
+        "img-src 'self' data: blob:; " +
+        "connect-src 'self' ws: wss:; " +
+        "frame-ancestors 'none'; " +
+        "base-uri 'self'; " +
+        "form-action 'self';";
+
+    using (LogContext.PushProperty("CorrelationId", correlationId))
+    {
+        await next();
+    }
 });
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Dashboards}/{action=Index}/{id?}");
 
 app.Run();
+
+public partial class Program { }

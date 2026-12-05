@@ -740,6 +740,25 @@ namespace AspnetCoreMvcFull.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.UserAvatar", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_avatars", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>
                 {
                     b.Property<int>("Id")
@@ -1021,6 +1040,17 @@ namespace AspnetCoreMvcFull.Data.Migrations
                     b.Navigation("RoleOnNewProject");
 
                     b.Navigation("ToProject");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AspnetCoreMvcFull.Entities.UserAvatar", b =>
+                {
+                    b.HasOne("AspnetCoreMvcFull.Entities.ApplicationUser", "User")
+                        .WithOne()
+                        .HasForeignKey("AspnetCoreMvcFull.Entities.UserAvatar", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });

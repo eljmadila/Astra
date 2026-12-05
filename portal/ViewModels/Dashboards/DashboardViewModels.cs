@@ -66,6 +66,7 @@ public class DashboardIndexViewModel
     public string CurrentUserName { get; set; } = string.Empty;
     public string CurrentRoleName { get; set; } = string.Empty;
     public string DisplayTimeZone { get; set; } = "Africa/Nairobi";
+    public string CurrentDisplayDate { get; set; } = string.Empty;
     public string AtRiskRuleTooltip { get; set; } = string.Empty;
 
     // Portfolio Dashboard (Admin, Manager, Viewer)

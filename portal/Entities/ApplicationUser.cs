@@ -17,3 +17,11 @@ public class ApplicationRole : IdentityRole<int>
     public ApplicationRole() : base() { }
     public ApplicationRole(string roleName) : base(roleName) { }
 }
+
+public class UserAvatar
+{
+    public int UserId { get; set; }
+    public ApplicationUser User { get; set; } = null!;
+    public byte[] Image { get; set; } = [];
+    public string ContentType { get; set; } = string.Empty;
+}

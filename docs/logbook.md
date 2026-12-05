@@ -192,3 +192,29 @@ During Week 6, I delivered the Executive Dashboard, Staff Workload View, and Rep
 * **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
 * **DATE:** November 27, 2026  
 * **SIGNATURE:** *____________________*
+
+---
+
+# WEEK SEVEN: Testing, Hardening, Branding and Handover (Pages 24–26)
+
+| DAY | DESCRIPTION OF WORK DONE | NEW SKILLS LEARNT |
+|---|---|---|
+| **Mon.** | Connected Astra Core to the live local **SQL Server Express** instance (`localhost\SQLEXPRESS`, database `AstraDb`), verified all EF Core migrations, SQL tamper-prevention triggers, and seed data, and resolved Windows file-lock issues during `dotnet watch` hot reload. Designed and integrated the custom **Sovereign Prism & North Star** vector brand mark, **`ASTRA CORE — GOVERNANCE PORTAL`** gradient typography lockup (`_Macros.cshtml`, `demo.css`), and matching SVG favicon. | Learned how to troubleshoot Windows MSBuild process locks (`MSB3027`), configure SQL Server Express connections, and build scalable inline SVG + CSS gradient brand lockups. |
+| **Tue.** | Implemented real profile photo upload/removal backed by the `user_avatars` SQL table (`AccountController.Avatar`, `UploadAvatar`, `RemoveAvatar`), removed the unused `AccountSettingsConnections` page, localized Account Settings for **Kenya** (default `+254`, `KES`, `Africa/Nairobi`), 7 additional African countries, and 4 international hubs with auto-synced dial codes, and wired live database profile updates (`AccountController.UpdateProfile`) with `ProfileUpdated` audit logging. Replaced static time-zone text on the Executive Dashboard with the live formatted current date. | Learned magic-byte image signature validation (JPG/PNG/WebP), safe binary storage in SQL Server (`varbinary(max)`), and regional UI localization with progressive vanilla JS. |
+| **Wed.** | Installed and configured **Mailpit** natively on Windows (`localhost:1025` SMTP, `http://localhost:8025` web inbox) without Docker to validate live SMTP delivery and `email_outbox` retries via `SmtpEmailSender` and `EmailOutboxRetryWorker`. Built `EmailTemplateBuilder` to render clean, responsive, HTML-encoded executive email cards across all three outbound flows (Staffing Reassignments, Password Resets, and Account Onboarding). | Learned how to run local SMTP capture servers natively on Windows, diagnose `SmtpClient` outbox retry failures, and author cross-client table-based HTML email templates with XSS encoding. |
+| **Thur.** | Executed the Week 7 security hardening and dead-code cleanup pass: upgraded transitive `System.Security.Cryptography.Pkcs` to `10.0.15` (clearing `NU1902`/`NU1903` for **0 NuGet vulnerabilities**), added `Content-Security-Policy`, `X-Correlation-ID` propagation into Serilog `LogContext`, per-IP `AuthRateLimit` rate limiting on `POST /Auth/Login` and `POST /Auth/ForgotPassword`, `/health` liveness endpoint, environment-aware Production seed isolation (`seedDemoData: false`), and removed all 8 unused Sneat starter template controllers and view folders. | Learned ASP.NET Core `AddRateLimiter` fixed-window policies, `Content-Security-Policy` tuning, health check endpoints, and systematic attack-surface reduction. |
+| **Fri.** | Authored `Week7HardeningAndE2ETests.cs` testing template removal, Role × Route authorization policies, CSRF/rate-limiting invariants, email template XSS encoding, Production seed isolation, and a full end-to-end governance lifecycle smoke test (Client → Project → Assign → Reassign → Milestones/Tasks → Derived Progress → Health → Excel/PDF Exports → Audit Logs), bringing the suite to **59/59 passing xUnit tests** with **0 build warnings**. Generated `db/schema.sql`, `CHANGELOG.md`, `docs/TECHNICAL_SETUP.md`, `docs/USER_GUIDE.md`, `docs/PHASE_REPORTS/PHASE_7_REPORT.md`, updated `README.md`, `docs/SECURITY.md`, and `docs/DECISIONS.md`, and tagged release **`v1.0.0`** on GitHub. | Learned end-to-end release engineering: reflection-based authorization matrix testing, idempotent SQL DDL script generation, handover documentation, and semantic release tagging (`v1.0.0`). |
+
+### TRAINEE'S WEEKLY REPORT — WEEK SEVEN (Page 25–26)
+During Week 7, I completed final testing, security hardening, visual branding, dead-code removal, and handover packaging for **Astra Core v1.0.0** (Phase 7 Milestone). I connected the portal to SQL Server Express (`AstraDb`) and native Windows Mailpit (`localhost:1025`), designed and integrated the **ASTRA CORE — GOVERNANCE PORTAL** vector logo lockup and executive HTML email templates (`EmailTemplateBuilder`), localized Account Settings for Kenya and Africa with real SQL Server profile and avatar persistence, and added the live date header to the Dashboard. For production readiness, I eliminated both NuGet security advisories (`System.Security.Cryptography.Pkcs` `10.0.15`), added `Content-Security-Policy`, `X-Correlation-ID` logging, per-IP login rate limiting, a `/health` endpoint, and Production demo-seed guards, and removed all 8 unused starter template modules. Finally, I expanded the automated test suite to **59/59 passing xUnit tests** with **0 warnings**, produced the complete handover documentation (`TECHNICAL_SETUP.md`, `USER_GUIDE.md`, `SECURITY.md`, `PHASE_7_REPORT.md`, `db/schema.sql`, `CHANGELOG.md`), and tagged **`v1.0.0`** on GitHub.
+
+* **DATE:** December 5, 2026  
+* **SIGNATURE:** *Elyamine Madila*
+
+### FOR THE USE BY THE INDUSTRIAL SUPERVISOR ONLY (Page 26)
+* **General comments on the student's progress:**  
+  *____________________*
+* **NAME OF THE SUPERVISOR:** Paul
+* **DEPARTMENT / UNIT:** Software Engineering & Project Delivery
+* **DATE:** December 5, 2026  
+* **SIGNATURE:** *____________________*

@@ -13,6 +13,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     }
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<UserAvatar> UserAvatars => Set<UserAvatar>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<EmailOutboxItem> EmailOutbox => Set<EmailOutboxItem>();
     public DbSet<Client> Clients => Set<Client>();
@@ -41,6 +42,19 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
         builder.Entity<ApplicationRole>(entity =>
         {
             entity.ToTable("roles");
+        });
+
+        builder.Entity<UserAvatar>(entity =>
+        {
+            entity.ToTable("user_avatars");
+            entity.HasKey(a => a.UserId);
+            entity.Property(a => a.Image).HasColumnType("varbinary(max)").IsRequired();
+            entity.Property(a => a.ContentType).HasMaxLength(50).IsRequired();
+
+            entity.HasOne(a => a.User)
+                  .WithOne()
+                  .HasForeignKey<UserAvatar>(a => a.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<IdentityUserRole<int>>().ToTable("user_roles");

@@ -63,9 +63,7 @@ public class ProjectPerformanceAndNPlusOneTests
         context.ProjectClients.AddRange(linkages);
         await context.SaveChangesAsync();
 
-        // 2. Measure Paged & Filtered Query Performance (Simulating /Projects/Index)
-        var stopwatch = Stopwatch.StartNew();
-
+        // 2. Warm up EF Core query compilation once, then measure steady-state Paged & Filtered Query Performance
         var page = 1;
         var pageSize = 25;
 
@@ -79,6 +77,9 @@ public class ProjectPerformanceAndNPlusOneTests
             .Skip((page - 1) * pageSize)
             .Take(pageSize);
 
+        _ = await query.ToListAsync();
+
+        var stopwatch = Stopwatch.StartNew();
         var results = await query.ToListAsync();
         stopwatch.Stop();
 

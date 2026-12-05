@@ -15,6 +15,12 @@ namespace Astra.Tests;
 
 public class ProgressTrackingAndTasksTests
 {
+    private sealed class TestEmailSender : IEmailSender
+    {
+        public Task SendEmailAsync(string toEmail, string subject, string htmlMessage, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
     private static (
         ApplicationDbContext Context,
         ProgressTrackingService ProgressService,
@@ -30,7 +36,7 @@ public class ProgressTrackingAndTasksTests
         var auditService = new AuditService(context, httpContextAccessor);
         var progressService = new ProgressTrackingService(context, auditService);
         var openTaskSource = new DatabaseOpenTaskSource(context);
-        var emailSender = new DevEmailSender(context, NullLogger<DevEmailSender>.Instance);
+        var emailSender = new TestEmailSender();
         var notificationService = new NotificationService(context, emailSender, NullLogger<NotificationService>.Instance);
         var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
 

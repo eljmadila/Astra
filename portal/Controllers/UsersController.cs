@@ -167,10 +167,17 @@ public class UsersController : Controller
         var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
         var setupUrl = Url.Action("ResetPassword", "Auth", new { token = resetToken, email = user.Email }, Request.Scheme);
 
+        var welcomeHtml = EmailTemplateBuilder.BuildAccountWelcomeEmail(
+            recipientName: user.Name,
+            email: user.Email,
+            department: user.Department,
+            role: model.Role,
+            setupUrl: setupUrl ?? string.Empty);
+
         await _emailSender.SendEmailAsync(
             user.Email,
             "Welcome to Astra — Set Up Your Account",
-            $"Hello {user.Name},<br/><br/>An Astra corporate account has been created for you.<br/>Department: {user.Department}<br/>Role: {model.Role}<br/><br/>Click the link below to set your password and access the portal:<br/><a href='{setupUrl}'>Set My Password</a>"
+            welcomeHtml
         );
 
         await _auditService.LogAsync("UserCreated", "ApplicationUser", user.Id.ToString(), new

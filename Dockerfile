@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0-preview AS build
 WORKDIR /app
 
 # Copy solution and project files
-COPY *.sln ./
+COPY portal/*.sln ./portal/
 COPY portal/*.csproj ./portal/
 
 RUN dotnet restore portal/AspnetCoreMvcFull.csproj

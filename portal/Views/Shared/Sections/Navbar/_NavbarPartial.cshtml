@@ -1,6 +1,15 @@
 @inject AspnetCoreMvcFull.Services.INotificationService NotificationService
+@inject Microsoft.AspNetCore.Identity.UserManager<AspnetCoreMvcFull.Entities.ApplicationUser> UserManager
 @using System.Security.Claims
 @{
+  var currentNavUser = await UserManager.GetUserAsync(User);
+  var navDisplayName = currentNavUser?.Name ?? User.Identity?.Name ?? "User";
+  var navNameParts = navDisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+  var navInitials = navNameParts.Length == 0
+    ? "?"
+    : navNameParts.Length == 1
+      ? navNameParts[0][..1].ToUpperInvariant()
+      : $"{navNameParts[0][0]}{navNameParts[^1][0]}".ToUpperInvariant();
   int? currentNavUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedUid) ? parsedUid : null;
   int unreadNotifCount = currentNavUserId.HasValue ? await NotificationService.GetUnreadCountAsync(currentNavUserId.Value) : 0;
   var recentNotifs = currentNavUserId.HasValue
@@ -121,7 +130,9 @@
     <li class="nav-item navbar-dropdown dropdown-user dropdown">
       <a class="nav-link dropdown-toggle hide-arrow p-0" href="javascript:void(0);" data-bs-toggle="dropdown">
         <div class="avatar avatar-online">
-          <img src="~/img/avatars/1.png" alt="Avatar" class="w-px-40 h-auto rounded-circle" />
+          <span class="avatar-initial rounded-circle bg-label-primary fw-semibold">@navInitials</span>
+          <img src="@Url.Action("Avatar", "Account")" alt="" class="w-px-40 h-auto rounded-circle"
+               onload="this.previousElementSibling.hidden = true" onerror="this.hidden = true" />
         </div>
       </a>
       <ul class="dropdown-menu dropdown-menu-end">
@@ -130,11 +141,13 @@
             <div class="d-flex">
               <div class="flex-shrink-0 me-3">
                 <div class="avatar avatar-online">
-                  <img src="~/img/avatars/1.png" alt="Avatar" class="w-px-40 h-auto rounded-circle" />
+                  <span class="avatar-initial rounded-circle bg-label-primary fw-semibold">@navInitials</span>
+                  <img src="@Url.Action("Avatar", "Account")" alt="" class="w-px-40 h-auto rounded-circle"
+                       onload="this.previousElementSibling.hidden = true" onerror="this.hidden = true" />
                 </div>
               </div>
               <div class="flex-grow-1">
-                <h6 class="mb-0">@(User.Identity?.Name ?? "Demo User")</h6>
+                <h6 class="mb-0">@navDisplayName</h6>
                 @{
                   string roleName = "Employee";
                   if (User.IsInRole("Admin")) roleName = "Admin";
@@ -148,8 +161,13 @@
         </li>
         <li><div class="dropdown-divider my-1"></div></li>
         <li>
-          <a class="dropdown-item" asp-controller="Employees" asp-action="Profile" asp-route-id="@(User.FindFirst("sub")?.Value ?? "0")">
+          <a class="dropdown-item" asp-controller="Employees" asp-action="Profile" asp-route-id="@User.FindFirstValue(ClaimTypes.NameIdentifier)">
             <i class="icon-base bx bx-user icon-md me-3"></i><span>My Profile</span>
+          </a>
+        </li>
+        <li>
+          <a class="dropdown-item" asp-controller="Pages" asp-action="AccountSettings">
+            <i class="icon-base bx bx-cog icon-md me-3"></i><span>Account Settings</span>
           </a>
         </li>
         <li>
