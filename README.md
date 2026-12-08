@@ -5,7 +5,7 @@
 
 ---
 
-## 🌟 Overview
+## Overview
 
 **Astra Core** provides single-pane-of-glass visibility and governance across an organization's projects, client engagements, and team capacity:
 
@@ -33,7 +33,7 @@
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites (Windows Native — No Docker Required)
 * [.NET 10 SDK](https://dotnet.microsoft.com/download)
@@ -72,7 +72,7 @@ dotnet test tests/Astra.Tests/Astra.Tests.csproj -c Release
 
 ---
 
-## 📖 Documentation Index
+## Documentation Index
 
 * **[Technical Setup & Operations Guide](docs/TECHNICAL_SETUP.md)**: Configuration reference, Windows & Docker deployment, migrations/rollback, backups, and SQL least-privilege script.
 * **[Role-Based User Guide](docs/USER_GUIDE.md)**: Step-by-step workflows for Admin, Manager, Employee, and Viewer roles.
@@ -84,7 +84,7 @@ dotnet test tests/Astra.Tests/Astra.Tests.csproj -c Release
 
 ---
 
-## 🔒 Security Baseline
+## Security Baseline
 
 * **Zero-Trust**: Deny-by-default fallback policy + explicit `[Authorize]` on all protected controllers.
 * **Anti-Forgery & Rate Limiting**: Global `AutoValidateAntiforgeryTokenAttribute` on mutations and per-IP `AuthRateLimit` on authentication endpoints.
